@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { simulateMission, type MissionInput } from '../src/mission'
 import { elemSize, packBin, unpackBin } from '../src/packbin'
 import { DEFAULT_ISRU, waterEnergy } from '../src/isru'
+import { Regolith } from '../src/thermal'
 
 const START = Date.parse('2026-12-11T00:00:00Z')
 const base = (over: Partial<MissionInput>): MissionInput => ({
@@ -92,5 +93,40 @@ describe('su çıkarma enerjisi', () => {
     expect(e.withElectrolysisKWh - e.kWhPerKg).toBeCloseTo(15.9e6 / 0.7 / 3.6e6, 1)
     expect(waterEnergy(0, 60, { ...DEFAULT_ISRU, waterWt: 0.02 }).kWhPerKg).toBeGreaterThan(e.kWhPerKg * 1.5)
     expect(waterEnergy(0.5, 60).overburdenKg).toBeGreaterThan(10)
+  })
+})
+
+describe('örtük regolit çözücü', () => {
+  // Saatlik akıyla açık (eski) ve örtük şemayı aynı başlangıçtan 30 gün koşturur
+  const compare = (body: 'moon' | 'mars', fluxAt: (h: number) => number, irAt: (h: number) => number) => {
+    const a = new Regolith(body, 200)
+    const b = new Regolith(body, 200)
+    let maxDiff = 0
+    for (let h = 0; h < 30 * 24; h++) {
+      const ta = a.stepExplicit(fluxAt(h), irAt(h), 3600)
+      const tb = b.step(fluxAt(h), irAt(h), 3600)
+      if (h > 24 * 5) maxDiff = Math.max(maxDiff, Math.abs(ta - tb))
+    }
+    return maxDiff
+  }
+
+  test('Ay ekvatoru: saatlik yüzey sıcaklığı açık şemayla 3 K içinde aynı', () => {
+    const P = 29.53 * 24
+    const flux = (h: number) => Math.max(0, 1361 * Math.cos((2 * Math.PI * h) / P))
+    expect(compare('moon', flux, () => 0)).toBeLessThan(3)
+  })
+
+  test('Mars: günlük döngüde açık şemayla 3 K içinde aynı', () => {
+    const P = 24.66
+    const flux = (h: number) => Math.max(0, 500 * Math.cos((2 * Math.PI * h) / P))
+    expect(compare('mars', flux, () => 20)).toBeLessThan(3)
+  })
+
+  test('gün doğumunda ani güneş: aşırı sıçrama yok', () => {
+    const r = new Regolith('moon', 95)
+    for (let h = 0; h < 5; h++) r.step(0, 0, 3600)
+    const t = r.step(1300, 0, 3600)
+    expect(t).toBeLessThan(400)
+    expect(t).toBeGreaterThan(300)
   })
 })

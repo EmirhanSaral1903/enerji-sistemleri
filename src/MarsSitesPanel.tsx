@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { Pt } from './beam'
 import type { NasaData } from './data'
-import { fmt, fmtHours, fmtLatLon, tt } from './i18n'
+import { fmt, fmtHours, fmtLatLon, fmtMass, tt } from './i18n'
 import { analyzeMarsSite, ICE_STRONG, MARS_EDL_MAX_M, MARS_SCORE_WEIGHTS, MARS_SITES, type MarsSiteAnalysis } from './marsIce'
 import { MarsIceMap } from './MarsIceMap'
+import { fmtYears } from './economics'
 import { run } from './workerClient'
 
 interface Props {
@@ -105,6 +106,12 @@ function SiteCard({ r, onAnalyze }: { r: MarsSiteAnalysis; onAnalyze: Props['onA
         <span>
           ☀ <b>{fmt(r.meanW)} W/m²</b> {tt('yıllık ortalama (yatay)', 'annual mean (horizontal)')} · {tt('toz τ', 'dust τ')} {fmt(r.tauMean, 2)} ({tt('en çok', 'max')} {fmt(r.tauMax, 1)}) · {tt('en uzun gece', 'longest night')} {fmtHours(r.longestDarkH)}
         </span>
+        {r.station && (
+          <span>
+            💧 {tt('10 kW güneş enerjili su fabrikası', '10 kW solar water plant')}: <b>{fmt(r.station.waterKgYr / 1000, 1)} t</b>/{tt('yıl', 'yr')} · {fmtMass(r.station.massKg)} ·{' '}
+            {tt('başa baş', 'break-even')} <b>{fmtYears(r.station.paybackYears)}</b>
+          </span>
+        )}
         <span className="muted">
           {tt('100 kW sürekli güç için', 'For 100 kW continuous')} ≈ {fmt(r.panelM2For100kW)} m² {tt('panel', 'of panels')} · {tt('puan', 'score')}: {tt('buz', 'ice')} {fmt(r.parts.ice * 100)}, {tt('güneş', 'sun')} {fmt(r.parts.sun * 100)}, {tt('toz', 'dust')} {fmt(r.parts.dust * 100)}
         </span>

@@ -5,8 +5,8 @@ import type { BodyId } from './bodies'
  *
  * Yüzey, ısı sığası olmayan bir ışınım dengesiyle çözülür:
  *   (1 − A)·G + L_atm + k·(T₁ − T_s)/(dz/2) = ε·σ·T_s⁴
- * Altında ~1 m derinliğe kadar geometrik büyüyen katmanlar açık (explicit) sonlu farklarla ilerler; alt sınırdan
- * iç ısı akısı girer.
+ * Altında ~1 m derinliğe kadar geometrik büyüyen katmanlar örtük (geri Euler) sonlu farklarla, saatlik adımlarla
+ * ilerler; yüzey ışınımı Newton yinelemesiyle doğrusallaştırılır, alt sınırdan iç ısı akısı girer.
  *
  * Ay: Hayne vd. (2017, JGR Planets) Diviner modeli: yoğunluk 1100 → 1800 kg/m³ (H = 6 cm), iletkenlik
  *     0,74 → 3,4 mW/m·K, ışınımsal iletkenlik çarpanı χ = 2,7, sıcaklığa bağlı özgül ısı, iç ısı akısı 18 mW/m².
@@ -47,7 +47,7 @@ const MOON_CFG: RegolithConfig = {
   chi: 2.7,
   dz0: 0.004,
   // Hayne vd. 2017, Ek A2 (Ledlow vd. ve Hemingway vd. ölçümlerine uyum)
-  heatCap: (T) => Math.max(40, -3.6125 + 2.7431 * T + 2.3616e-3 * T * T - 1.234e-5 * T ** 3 + 8.9093e-9 * T ** 4),
+  heatCap: (T) => Math.max(40, -3.6125 + T * (2.7431 + T * (2.3616e-3 + T * (-1.234e-5 + T * 8.9093e-9)))),
 }
 
 const MARS_TI = 250
@@ -110,11 +110,98 @@ export class Regolith {
     return this.T[i]
   }
 
+  // Örtük çözüm için yeniden kullanılan diziler (her adımda bellek ayırmamak için)
+  private wk = { a: new Float64Array(0), b: new Float64Array(0), c: new Float64Array(0), d: new Float64Array(0), cp: new Float64Array(0), dp: new Float64Array(0), k: new Float64Array(0), cap: new Float64Array(0), x: new Float64Array(0) }
+
   /**
-   * dtS saniye ilerler. absorbedW: yüzeyin yuttuğu güneş (W/m², albedo dahil değil, yatay yüzeye gelen),
-   * irW: atmosferden gelen kızılötesi (W/m²).
+   * dtS saniye ilerler: geri (örtük) Euler, yüzeydeki ışınım terimi her yinelemede yeniden doğrusallaştırılır.
+   * Örtük şema her adım boyunda kararlıdır; doğruluk için en çok 1 saatlik alt adımlar kullanılır. Açık şemaya
+   * (stepExplicit) göre 3–7 kat hızlıdır, sonuçlar ~1 K içinde aynıdır (tests/thermal.test.ts).
+   * absorbedW: yüzeyin yuttuğu güneş (W/m², albedo dahil değil), irW: atmosferden gelen kızılötesi (W/m²).
    */
   step(incidentW: number, irW: number, dtS: number): number {
+    const sub = Math.max(1, Math.ceil(dtS / 3600))
+    for (let s = 0; s < sub; s++) this.implicitStep(incidentW, irW, dtS / sub)
+    return this.Ts
+  }
+
+  private implicitStep(incidentW: number, irW: number, dt: number): void {
+    const c = this.cfg
+    const n = this.T.length
+    const m = n + 1
+    let w = this.wk
+    if (w.a.length !== m) {
+      const f = () => new Float64Array(m)
+      w = this.wk = { a: f(), b: f(), c: f(), d: f(), cp: f(), dp: f(), k: new Float64Array(n), cap: new Float64Array(n), x: f() }
+    }
+    const q = incidentW * (1 - c.albedo) + irW
+    const T = this.T
+    // İletkenlik ve ısı sığası adım başındaki sıcaklıklarla (gecikmeli doğrusallaştırma)
+    for (let i = 0; i < n; i++) {
+      const t = T[i] / 350
+      w.k[i] = this.kc[i] * (1 + c.chi * t * t * t)
+      w.cap[i] = (this.rho[i] * c.heatCap(T[i]) * this.dz[i]) / dt
+    }
+    const g = w.k[0] / (this.dz[0] / 2)
+    // Katmanlar arası iletkenlik (1/direnç)
+    const cond = w.dp // geçici: cond[i] = i ile i+1 arası
+    for (let i = 0; i < n - 1; i++) cond[i] = 1 / (this.dz[i] / 2 / w.k[i] + this.dz[i + 1] / 2 / w.k[i + 1])
+    // Sabit kısım: x = [Ts, T0 … Tn-1]
+    for (let i = 0; i < n; i++) {
+      const left = i === 0 ? g : cond[i - 1]
+      const right = i < n - 1 ? cond[i] : 0
+      w.a[i + 1] = -left
+      w.b[i + 1] = w.cap[i] + left + right
+      w.c[i + 1] = i < n - 1 ? -right : 0
+      w.d[i + 1] = w.cap[i] * T[i] + (i === n - 1 ? c.qGeo : 0)
+    }
+    const eps = c.eps * SIGMA
+    // Newton başlangıcı çözümün üstünden seçilir: εσT⁴ dışbükey olduğu için yineleme tek yönlü yakınsar
+    // (soğuk bir tahminden doğrusallaştırmak gün doğumunda aşırı büyük bir ilk adım verir)
+    let Ts = Math.max(this.Ts, T[0], Math.pow(q / eps, 0.25))
+    let clamp = false
+    for (let it = 0; it < 30; it++) {
+      // Yüzey: εσTs⁴ ≈ εσ(4Ts*³·Ts − 3Ts*⁴)
+      if (clamp) {
+        w.b[0] = 1
+        w.c[0] = 0
+        w.d[0] = c.minK
+      } else {
+        const t3 = Ts * Ts * Ts
+        w.b[0] = 4 * eps * t3 + g
+        w.c[0] = -g
+        w.d[0] = q + 3 * eps * t3 * Ts
+      }
+      // Thomas algoritması
+      const cp = w.cp
+      const dp = w.x
+      cp[0] = w.c[0] / w.b[0]
+      dp[0] = w.d[0] / w.b[0]
+      for (let i = 1; i < m; i++) {
+        const den = w.b[i] - w.a[i] * cp[i - 1]
+        cp[i] = w.c[i] / den
+        dp[i] = (w.d[i] - w.a[i] * dp[i - 1]) / den
+      }
+      // Geri yerine koyma: sonuç dp'ye yazılır
+      for (let i = m - 2; i >= 0; i--) dp[i] -= cp[i] * dp[i + 1]
+      const prev = Ts
+      Ts = Math.max(1, dp[0])
+      if (!clamp && Ts < c.minK) {
+        clamp = true
+        Ts = c.minK
+        continue
+      }
+      if (Math.abs(Ts - prev) < 0.01 && it > 0) break
+    }
+    for (let i = 0; i < n; i++) T[i] = w.x[i + 1]
+    this.Ts = Ts
+  }
+
+  /**
+   * Açık şema (eski çözüm, karşılaştırma için): dtS saniye ilerler. absorbedW: yüzeyin yuttuğu güneş (W/m², albedo dahil değil, yatay yüzeye gelen),
+   * irW: atmosferden gelen kızılötesi (W/m²).
+   */
+  stepExplicit(incidentW: number, irW: number, dtS: number): number {
     const c = this.cfg
     const n = this.T.length
     const q = incidentW * (1 - c.albedo) + irW

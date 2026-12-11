@@ -3,7 +3,8 @@ import { run } from './workerClient'
 import type { Pt } from './beam'
 import type { NasaData } from './data'
 import { analyzeRegion, ARTEMIS_REGIONS, SCORE_WEIGHTS, type RegionAnalysis } from './artemis'
-import { fmt, fmtHours, fmtLatLon, pct, tt } from './i18n'
+import { fmt, fmtHours, fmtLatLon, fmtMass, pct, tt } from './i18n'
+import { fmtYears } from './economics'
 import { PolarMap } from './PolarMap'
 
 interface Props {
@@ -40,6 +41,7 @@ export function ArtemisPanel({ data, onAnalyze, onBeam, onClose }: Props) {
   const bestSun = Math.max(...rows.map((r) => r.bestSun))
   const bestPsr = Math.max(...rows.map((r) => r.psrKm2))
   const bestEarth = Math.max(...rows.map((r) => r.earthFraction))
+  const bestPayback = Math.min(...rows.map((r) => r.station?.paybackYears ?? Infinity))
 
   return (
     <aside className="panel">
@@ -70,7 +72,7 @@ export function ArtemisPanel({ data, onAnalyze, onBeam, onClose }: Props) {
 
       <ol className="site-list" style={{ marginTop: 12 }}>
         {rows.map((r) => (
-          <RegionCard key={r.region.id} r={r} topSun={r.bestSun === bestSun} topPsr={r.psrKm2 === bestPsr} topEarth={r.earthFraction === bestEarth} onAnalyze={onAnalyze} onBeam={onBeam} />
+          <RegionCard key={r.region.id} r={r} topSun={r.bestSun === bestSun} topPsr={r.psrKm2 === bestPsr} topEarth={r.earthFraction === bestEarth} topPayback={!!r.station && r.station.paybackYears === bestPayback} onAnalyze={onAnalyze} onBeam={onBeam} />
         ))}
       </ol>
       <p className="muted">
@@ -88,6 +90,7 @@ function RegionCard({
   topSun,
   topPsr,
   topEarth,
+  topPayback,
   onAnalyze,
   onBeam,
 }: {
@@ -95,6 +98,7 @@ function RegionCard({
   topSun: boolean
   topPsr: boolean
   topEarth: boolean
+  topPayback: boolean
   onAnalyze: Props['onAnalyze']
   onBeam: Props['onBeam']
 }) {
@@ -150,6 +154,14 @@ function RegionCard({
               )}
             </span>
           </div>
+          {r.station && (
+            <div className="site-facts" style={{ marginTop: 2 }}>
+              <span>
+                💧 {tt('10 kW lazerli su istasyonu', '10 kW laser water station')}: <b>{fmt(r.station.waterKgYr / 1000, 1)} t</b>/{tt('yıl', 'yr')} · {fmtMass(r.station.massKg)} ·{' '}
+                {tt('başa baş', 'break-even')} <b>{fmtYears(r.station.paybackYears)}</b>{topPayback ? ' ★' : ''}
+              </span>
+            </div>
+          )}
           <div className="site-actions">
             {r.best && <button onClick={() => onAnalyze(r.best!, r.region.name, note)}>{tt('İncele', 'Analyse')}</button>}
             {r.best && (r.reachableIce ?? r.reachablePsr) && (

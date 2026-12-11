@@ -496,7 +496,7 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
                   `A 10 kW laser delivers ${fmt(beamKW, 2)} kW over ${fmt(target.km, 1)} km. That yields about ${fmt((beamKW * 8766) / water.kWhPerKg / 1000, 1)} t of water or ${fmt((beamKW * 8766) / water.withElectrolysisKWh / 1000, 1)} t of propellant per year.`,
                 )}
               </div>
-              {data && <StationBlock data={data} tower={pick} target={target} waterWt={waterWt} res={res} onOpenBeam={onOpenBeam} />}
+              {data && <StationBlock data={data} tower={pick} target={target} waterWt={waterWt} res={res} costPerKg={costPerKg} onOpenBeam={onOpenBeam} />}
             </>
           )}
           <p className="muted">

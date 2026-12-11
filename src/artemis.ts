@@ -4,7 +4,9 @@ import type { NasaData } from './data'
 import { earthVisibility } from './earth'
 import { computeHorizon } from './horizon'
 import { tt } from './i18n'
-import { surveyIce } from './isru'
+import { DEFAULT_ISRU, surveyIce } from './isru'
+import { simulateStation } from './station'
+import { stationMass, sunOnlyPanelKg } from './economics'
 
 /*
  * Artemis III aday iniş bölgeleri (NASA, 28 Ekim 2024). NASA bölgeleri yalnızca harita üzerinde sınır olarak
@@ -54,6 +56,11 @@ export interface RegionAnalysis {
   reachableIce: Pt | null
   reachableIceKm: number
   reachableIceDepthM: number
+  /**
+   * En aydınlık noktaya 50 m kule + 10 kW lazer, ışınla ulaşılan buzda fabrika (gece deposu yok, 2027 yılı):
+   * yıllık su (kg), istasyonun taşıma kütlesi ve başa baş süresi (yıl). Buz yoksa null.
+   */
+  station: { waterKgYr: number; massKg: number; paybackYears: number } | null
   /** 0..1 bileşik puan: güneş %40, Dünya görünürlüğü %30, ışınla ulaşılan suya yakınlık %30 */
   score: number
 }
@@ -92,7 +99,7 @@ function toPt(d: NasaData, l: number, s: number): Pt {
   return { lat: -(90 - colat), lon: Math.atan2(x, y) / DEG }
 }
 
-export function analyzeRegion(d: NasaData, region: ArtemisRegion, opts: { searchKm?: number; psrKm?: number; towerM?: number; maxSlopeDeg?: number } = {}): RegionAnalysis {
+export function analyzeRegion(d: NasaData, region: ArtemisRegion, opts: { searchKm?: number; psrKm?: number; towerM?: number; maxSlopeDeg?: number; station?: boolean } = {}): RegionAnalysis {
   const out: RegionAnalysis = {
     region,
     covered: false,
@@ -110,6 +117,7 @@ export function analyzeRegion(d: NasaData, region: ArtemisRegion, opts: { search
     reachableIce: null,
     reachableIceKm: Infinity,
     reachableIceDepthM: 0,
+    station: null,
     score: 0,
   }
   const c = pixel(d, region.pt)
@@ -166,6 +174,23 @@ export function analyzeRegion(d: NasaData, region: ArtemisRegion, opts: { search
         out.reachableIce = ice.nearestReachable.pt
         out.reachableIceKm = ice.nearestReachable.km
         out.reachableIceDepthM = ice.nearestReachable.depthM
+        if (opts.station !== false) {
+          const laserKW = 10
+          const st = simulateStation(d, {
+            tower: out.best,
+            ice: ice.nearestReachable.pt,
+            iceDepthM: ice.nearestReachable.depthM,
+            iceTavgK: ice.nearestReachable.tavgK,
+            cfg: { ...DEFAULT_BEAM, towerM: 50, powerKW: laserKW },
+            towerStorage: false,
+            startMs: EARTH_START,
+            days: 365,
+            isru: DEFAULT_ISRU,
+            stepH: 2,
+          })
+          const m = stationMass({ towerM: 50, laserKW, plantKW: st.deliveredKW, powerSystemKg: sunOnlyPanelKg(laserKW), rovers: st.haul.roversNeeded })
+          out.station = { waterKgYr: st.totalWaterKg, massKg: m.totalKg, paybackYears: st.totalWaterKg > 0 ? m.totalKg / st.totalWaterKg : Infinity }
+        }
       }
     }
   }

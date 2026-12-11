@@ -61,6 +61,8 @@ interface Props {
   anyFocused: boolean
   pick: { lat: number; lon: number } | null
   heat: THREE.Texture | null
+  /** Su buzu katmanı (saydam arka planlı eşdikdörtgen doku) */
+  ice?: THREE.Texture | null
   bump: THREE.Texture | null
   targetRotY: number | null
   onFocus: () => void
@@ -74,7 +76,7 @@ interface Props {
   sun?: { lat: number; lon: number } | null
 }
 
-export function Planet({ body, focused, anyFocused, pick, heat, bump, targetRotY, onFocus, onPick, beam, markers, sun, paths }: Props) {
+export function Planet({ body, focused, anyFocused, pick, heat, ice, bump, targetRotY, onFocus, onPick, beam, markers, sun, paths }: Props) {
   const group = useRef<THREE.Group>(null)
   const [map, setMap] = useState<THREE.Texture | null>(null)
   const [hovered, setHovered] = useState(false)
@@ -145,6 +147,13 @@ export function Planet({ body, focused, anyFocused, pick, heat, bump, targetRotY
           <mesh raycast={() => null} scale={1.004}>
             <sphereGeometry args={[r, 96, 48]} />
             <meshBasicMaterial map={heat} transparent opacity={0.55} depthWrite={false} />
+          </mesh>
+        )}
+
+        {ice && (
+          <mesh raycast={() => null} scale={1.005} renderOrder={2}>
+            <sphereGeometry args={[r, 192, 96]} />
+            <meshBasicMaterial map={ice} transparent depthWrite={false} />
           </mesh>
         )}
 

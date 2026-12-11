@@ -9,6 +9,9 @@ import { PANEL_LABELS, type SimOptions } from './solar'
 import { colorScale, elevationTexture } from './textures'
 import { ensureMarsTiles, loadNasaData, loadPolarData, sampleElevation, type NasaData } from './data'
 import { buildHeatMap } from './heatmap'
+import { buildIceLayer } from './iceLayer'
+import { swimColor } from './MarsIceMap'
+import { iceColor } from './PolarMap'
 import { angularDistance, BEAM_SCENARIOS, DEFAULT_BEAM, lineOfSight, slerp, TECH_DEFAULTS, type BeamConfig, type BeamScenario, type Pt } from './beam'
 import { BeamPanel } from './BeamPanel'
 import { getLang, setLang, tt } from './i18n'
@@ -133,6 +136,8 @@ export default function App() {
   const [picks, setPicks] = useState<Record<BodyId, Pick | null>>({ moon: null, mars: null })
   const [opts, setOptsState] = useState(DEFAULT_OPTS)
   const [showHeat, setShowHeat] = useState(false)
+  const [showIce, setShowIce] = useState(false)
+  const [iceDepth, setIceDepth] = useState<'0_1' | '1_5'>('1_5')
   const [rotTarget, setRotTarget] = useState<number | null>(null)
   const moonLabel = useRef<HTMLDivElement>(null)
   const marsLabel = useRef<HTMLDivElement>(null)
@@ -326,6 +331,8 @@ export default function App() {
   }, [data?.elev])
 
   // Isı haritası: panel tipi ve τ'ya göre; rakım ve kutup aydınlanması veriden gelir
+  const iceTex = useMemo(() => (showIce && focus && data ? buildIceLayer(focus, data, iceDepth) : null), [showIce, focus, data, iceDepth])
+  const iceAvailable = !!data && (focus === 'moon' ? !!data.diviner : focus === 'mars' ? !!data.marsIce : false)
   const heatPanel = focus ? opts[focus].panel : 'yatay'
   const heatTau = focus ? (opts[focus].dust === 'sabit' ? opts[focus].tau : -1) : 0
   const heat = useMemo(() => {
@@ -671,6 +678,7 @@ export default function App() {
               anyFocused={focus !== null}
               pick={picks[id]}
               heat={focus === id && heat ? heat.texture : null}
+              ice={focus === id ? iceTex : null}
               bump={bumps ? bumps[id] : null}
               targetRotY={focus === id ? rotTarget : null}
               onFocus={() => {
@@ -769,6 +777,17 @@ export default function App() {
               {showHeat ? tt('Isı haritasını gizle', 'Hide heat map') : tt('Isı haritasını göster', 'Show heat map')}
             </button>
             <button
+              className={showIce ? 'active' : ''}
+              disabled={!iceAvailable}
+              onClick={() => {
+                if (!showIce && focus === 'moon' && !(pick && Math.abs(pick.lat) > 80)) flyTo('moon', -88, 0, 1.6)
+                setShowIce((v) => !v)
+              }}
+              title={tt('Kürede su buzu haritasını göster', 'Show the water ice map on the globe')}
+            >
+              ❄ {showIce ? tt('Buzu gizle', 'Hide ice') : tt('Su buzu', 'Water ice')}
+            </button>
+            <button
               className={beamMode ? 'active beam' : 'beam'}
               disabled={!data}
               onClick={() => {
@@ -860,6 +879,45 @@ export default function App() {
                 ? tt('Enlem + MOLA rakımı (yüksek bölgelerde toz kolonu incelir).', 'Latitude + MOLA elevation (less dust overhead at high elevation).')
                 : tt('Enlem + MOLA rakımı + enlem/mevsime göre toz iklimi.', 'Latitude + MOLA elevation + dust climate by latitude and season.')
               : tt("Enlem geometrisi; 85°'den sonraki kutup bölgeleri LRO ölçümüyle hesaplanıyor.", 'Latitude geometry; polar regions beyond 85° use LRO measurements.')}
+          </div>
+        </div>
+      )}
+
+      {showIce && iceTex && focus && (
+        <div className={showHeat && heat ? 'legend second' : 'legend'}>
+          <div className="legend-title">❄ {focus === 'moon' ? tt('Su buzunun kararlı olduğu derinlik', 'Depth at which water ice is stable') : tt('Buz tutarlılığı (NASA SWIM)', 'Ice consistency (NASA SWIM)')}</div>
+          <div
+            className="legend-bar"
+            style={{
+              background:
+                focus === 'moon'
+                  ? `linear-gradient(90deg, ${[0, 5, 20, 50, 100].map((cm) => `rgb(${iceColor(cm).join(',')})`).join(',')})`
+                  : `linear-gradient(90deg, ${[-70, -35, 0, 35, 70].map((v) => `rgb(${swimColor(v).join(',')})`).join(',')})`,
+            }}
+          />
+          <div className="legend-scale">
+            {focus === 'moon' ? (
+              <>
+                <span>{tt('yüzeyde', 'surface')}</span>
+                <span>~1 m</span>
+              </>
+            ) : (
+              <>
+                <span>−1 {tt('tutarsız', 'inconsistent')}</span>
+                <span>+1 {tt('tutarlı', 'consistent')}</span>
+              </>
+            )}
+          </div>
+          {focus === 'mars' && (
+            <div className="seg" style={{ marginTop: 6 }}>
+              <button className={iceDepth === '0_1' ? 'on' : ''} onClick={() => setIceDepth('0_1')}>0–1 m</button>
+              <button className={iceDepth === '1_5' ? 'on' : ''} onClick={() => setIceDepth('1_5')}>1–5 m</button>
+            </div>
+          )}
+          <div className="legend-note">
+            {focus === 'moon'
+              ? tt('LRO Diviner (Paige vd. 2010); yalnızca kutup bölgeleri (80° üstü). Renksiz yerde buz kararlı değil.', 'LRO Diviner (Paige et al. 2010); polar regions only (above 80°). Uncoloured ground: ice not stable.')
+              : tt('Morgan vd. 2021; 60° K – 60° G. Tutarlılık buz miktarı değildir.', 'Morgan et al. 2021; 60° N – 60° S. Consistency is not an ice amount.')}
           </div>
         </div>
       )}

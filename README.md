@@ -56,7 +56,8 @@ kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Aray�
   sıcaklığa göre değişir; batarya kutusunu 0 °C'de tutan ısıtıcı bataryadan beslenir. "Sıcaklık ve ısıtıcı" grafiği
   günlük sıcaklık aralığını ve ısıtıcı gücünü gösterir. Analiz panelindeki yıllık boyutlandırma da aynı regolit
   modelini kullanır: karanlıktaki ortalama zemin sıcaklığı, yıllık sıcaklık aralığı ve ısıtıcı gücü (karanlıkta
-  depodan, aydınlıkta panelden) görev takvimiyle uyuşur (connecting ridge'de ikisi de ~101 W).
+  depodan, aydınlıkta panelden) görev takvimiyle uyuşur (connecting ridge'de ikisi de ~101 W). Model örtük (geri
+  Euler) sonlu farklarla saatlik adım atar; 3 yıllık kutup simülasyonu ~30 ms sürer (açık şemada ~160 ms).
 - **Zamanlı gezinti:** gezgin rotası gerçek tarihte kat edilir. Kuleler güneşle çalışır; her kulenin kendi arazi ufkuna
   göre karanlıkta kaldığı saatlerde ışın kesilir (isteğe bağlı gece deposu). Gezgin bataryayla sürer, kör parçaya girmeden
   önce yetecek kadar şarj eder, ışın yoksa bekler. Sonuç: varış zamanı, sürüş / şarj / bekleme süreleri, en düşük
@@ -93,6 +94,15 @@ kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Aray�
   gezgin sayısı ve kuledeki panel alanı. Lazer gücü (10 / 50 / 100 kW) ve kulede gece deposu seçilebilir; sonuç tek
   tıkla ışınlama modunda rota ve zamanlı gezintiyle açılır. Örnek: connecting ridge'de 10 kW'lık lazerle yılda
   ~4,8 t su (1,7 t yakıt), 4,4 km'lik rotada 48 sefer, tek gezgin; 100 kW ve depoyla ~51 t, iki gezgin.
+- **Başa baş: getirmek mi, yerinde üretmek mi?** İstasyonun Dünya'dan taşınacak kütlesi (kule, panel, lazer,
+  alıcı, fabrika, gezgin) yıllık su ve yakıt üretimiyle karşılaştırılır. Yalnızca taşıma maliyeti sayıldığı için başa
+  baş süresi fiyattan bağımsızdır (kütle ÷ yıllık üretim); 10 yıllık ömürde yerinde 1 kg suyun taşıma eşdeğeri
+  maliyeti de verilir. Örnek: connecting ridge'de ~2,5 t'luk istasyon su olarak 6 ayda, yakıt olarak 1,5 yılda kendini
+  çıkarır; yerinde su ~63 bin $/kg, Dünya'dan getirmek 1,2 milyon $/kg. Artemis listesinde her bölgenin 10 kW'lık
+  istasyonu (Mons Mouton ve Nobile Kenarı 1'de ~7 ay), Mars iniş listesinde buz üstüne kurulan 10 kW'lık güneş
+  enerjili fabrika gösterilir.
+- **Kürede su buzu katmanı:** üst çubuktaki ❄ Su buzu düğmesi Ay'da LRO Diviner buz derinliğini (kutup bölgeleri),
+  Mars'ta SWIM buz tutarlılığını (0–1 m ya da 1–5 m) kürenin üstüne serer.
 - **Mars su buzu (NASA SWIM):** Mars analiz panelinde SWIM 2.0 buz tutarlılığı haritası (Morgan vd. 2021; nötron,
   ısıl, jeomorfoloji ve radar verisinin birleşimi) 0–1 m ve 1–5 m derinlik için gösterilir: noktadaki tutarlılık,
   100 km içinde güçlü tutarlı alan, kazıyla ve sondajla ulaşılan en yakın buz ve 1 kg su çıkarmanın enerjisi
@@ -163,9 +173,14 @@ düşürmemeli, güç arttıkça gezgin sayısı azalmamalıdır. Yıllık boyut
 saatlik hesabıyla %25 içinde uyuşmalıdır. SWIM haritasında Arcadia sığ buzla güçlü tutarlı, Jezero tutarsız
 çıkmalı; buz ovaları iniş puanında gezgin bölgelerini geçmelidir.
 
+Örtük regolit çözücüsü eski açık şemayla saat saat karşılaştırılır (Ay ve Mars'ta 3 K içinde); gün doğumunda ani
+güneşte yüzey sıcaklığı sıçramamalıdır. Başa baş süresi taşıma fiyatından bağımsız olmalı, ışınla buza ulaşılan
+Artemis bölgelerinde istasyon 10 yıldan kısa sürede kendini çıkarmalıdır.
+
 Uçtan uca arayüz testleri ([Playwright](https://playwright.dev), `e2e/`) yayın derlemesini gerçek bir tarayıcıda
 açar: tanıtım turunun tüm adımları, hazır ışınlama senaryosu ve paylaşılan bağlantı, örnek rotanın eğime göre
-yeniden planlanıp geri alınması, su üretim istasyonu, Mars iniş adayları ve service worker kurulduktan sonra
+yeniden planlanıp geri alınması, su üretim istasyonu ve başa baş hesabı, Mars iniş adayları, kürede buz katmanı,
+Artemis listesinde başa baş süresi ve service worker kurulduktan sonra
 bağlantı kesilince sitenin NASA verisiyle açılması.
 
 ## Çalıştırma
@@ -238,6 +253,8 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | `src/pathfind.ts` | Eğime ve ışın kapsamasına duyarlı A\* rota planlama, rota yükseklik profili |
 | `src/isru.ts` | Diviner buz araması ve su çıkarma / elektroliz enerjisi |
 | `src/station.ts` | Su üretim istasyonu: kule, lazer, fabrika ve gezginle taşıma, yıllık saatlik simülasyon |
+| `src/economics.ts`, `src/PaybackBlock.tsx` | İstasyon kütlesi varsayımları, başa baş süresi ve ömür boyu birim maliyet |
+| `src/iceLayer.ts` | Kürenin üstüne serilen Diviner / SWIM buz dokusu |
 | `src/marsIce.ts` | SWIM Mars buz örnekleme ve tarama, Mars su enerjisi, insanlı iniş adayları ve puanlama |
 | `e2e/` | Playwright uçtan uca arayüz testleri ([playwright.config.ts](playwright.config.ts)) |
 | `src/packbin.ts` | Veri sıkıştırma ön işlemi (fark + bayt ayrıştırma) |
@@ -264,6 +281,8 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
   yansıyan ışık ve kızılötesi yoktur (kalıcı gölgeler gerçekte ~25–40 K'den biraz daha sıcaktır).
 - Diviner buz haritası suyun nerede kararlı kalabileceğini gösterir, ne kadar buz olduğunu değil; su oranı varsayımdır
   (LCROSS %5,6). Su çıkarma enerjisi kaba bir fırın modelidir (ısı geri kazanımı yok, %50 verim).
+- Başa baş hesabı yalnızca taşıma kütlesine bakar; kütleler kavram çalışmalarının mertebesinde kaba varsayımlardır
+  (kule 30 kg/m, lazer 8 kg/kW, fabrika 300 kg + 40 kg/kW, gezgin 500 kg), donanım üretimi ve işletme yoktur.
 - Su üretim istasyonunda fabrika kesintisiz çalışır ve ışınla gelen her kWh suya gider; gezgin şarjı fabrikanın
   enerjisinden düşülür, bakım ve arıza yoktur.
 - SWIM tutarlılığı buz miktarı ya da olasılığı değildir; 3 km'lik hücreler 0,25°'ye (~15 km) ortalanır, küçük buzul

@@ -3,7 +3,8 @@ import { BODIES } from './bodies'
 import { sampleElevation, type NasaData } from './data'
 import { tt } from './i18n'
 import { DEFAULT_ISRU, waterEnergy, type IsruParams, type WaterEnergy } from './isru'
-import { simulate } from './solar'
+import { simulate, sizeSystem } from './solar'
+import { stationMass } from './economics'
 
 /*
  * Mars su buzu: NASA SWIM 2.0 (Subsurface Water Ice Mapping, Morgan vd. 2021, Nature Astronomy 5, 230).
@@ -175,6 +176,11 @@ export interface MarsSiteAnalysis {
   /** 100 kW sürekli yük için panel alanı (m²) ve 1 kg su enerjisi (kWh) */
   panelM2For100kW: number
   waterKWhPerKg: number | null
+  /**
+   * Buzun üstüne kurulan, güneş paneli ve yakıt hücresiyle 7/24 beslenen 10 kW'lık su fabrikası: yıllık su, taşıma
+   * kütlesi ve başa baş süresi. Buz 3 km'den uzaksa taşıma için bir gezgin eklenir. Buz yoksa null.
+   */
+  station: { waterKgYr: number; massKg: number; paybackYears: number } | null
   score: number
   parts: { ice: number; sun: number; dust: number }
 }
@@ -203,6 +209,14 @@ export function analyzeMarsSite(d: NasaData, site: MarsSite): MarsSiteAnalysis {
     dust: Math.max(0, Math.min(1, 1 - (r.tauMean - 0.3) / 0.9)),
   }
   const w = MARS_SCORE_WEIGHTS
+  let station: MarsSiteAnalysis['station'] = null
+  if (target) {
+    const plantKW = 10
+    const size = sizeSystem(plantKW, r)
+    const m = stationMass({ towerM: 0, laserKW: 0, plantKW, powerSystemKg: size.panelMassKg + size.rfcMassKg, rovers: target.km > 3 ? 1 : 0 })
+    const waterKgYr = (plantKW * 8766) / marsWaterEnergy(target).kWhPerKg
+    station = { waterKgYr, massKg: m.totalKg, paybackYears: m.totalKg / waterKgYr }
+  }
   return {
     site,
     elevationM,
@@ -214,6 +228,7 @@ export function analyzeMarsSite(d: NasaData, site: MarsSite): MarsSiteAnalysis {
     here,
     panelM2For100kW: r.meanElectric > 0 ? (100e3 * (r.sunFraction + (1 - r.sunFraction) / 0.85)) / r.meanElectric : Infinity,
     waterKWhPerKg: target ? marsWaterEnergy(target).kWhPerKg : null,
+    station,
     score: w.ice * parts.ice + w.sun * parts.sun + w.dust * parts.dust,
     parts,
   }

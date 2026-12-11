@@ -30,6 +30,7 @@ button, select, input { font: inherit; }
 .legend-bar { height: 10px; border-radius: 4px; }
 .legend-scale { display: flex; justify-content: space-between; margin-top: 4px; color: #8c93a8; }
 .legend-note { margin-top: 6px; color: #6d7490; font-size: 11px; }
+.legend.second { bottom: 190px; }
 
 .panel { position: absolute; top: 76px; right: 16px; bottom: 16px; width: 380px; overflow-y: auto;
   background: rgba(12,15,26,.92); border: 1px solid #222842; border-radius: 14px; padding: 18px 18px 24px;
@@ -184,6 +185,8 @@ button, select, input { font: inherit; }
 
 .traverse { margin-top: 14px; border-top: 1px solid #23284a; padding-top: 10px; }
 .traverse h4 { margin: 0 0 6px; font-size: 13px; color: #c9b6ff; }
+.payback { margin-top: 12px; border-top: 1px dashed #23284a; padding-top: 10px; }
+.payback h4 { margin: 0 0 6px; font-size: 13px; color: #9fe8b0; }
 .panel input[type=datetime-local] { display: block; width: 100%; margin-top: 4px; background: #161a2b; color: #e6e9f2; border: 1px solid #2a3150; border-radius: 6px; padding: 5px 6px; color-scheme: dark; }
 
 /* Karşılaştırma */

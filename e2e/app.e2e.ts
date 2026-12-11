@@ -113,6 +113,10 @@ test.describe('su üretim istasyonu', () => {
     const p = panel(page)
     await expect(p.getByRole('heading', { name: /Su üretim istasyonu/ })).toBeVisible({ timeout: 40_000 })
     await expect(p.locator('.los.ok', { hasText: /Yılda [\d,]+ t su/ })).toBeVisible({ timeout: 40_000 })
+    // Başa baş: istasyon kütlesi ve su olarak geri ödeme süresi
+    const pay = p.locator('.payback')
+    await expect(pay).toContainText('Başa baş')
+    await expect(pay.locator('.stat', { hasText: 'su olarak başa baş' }).locator('span')).toHaveText(/\d+ (hafta|ay|yıl)/)
     await p.getByRole('button', { name: /Işınlama modunda aç/ }).click()
     await expect(p.getByRole('heading', { name: 'Enerji ışınlama' })).toBeVisible()
     await expect(page).toHaveURL(/mode=beam.*r=/)
@@ -133,6 +137,42 @@ test.describe('Mars su buzu', () => {
     await expect(p.getByRole('heading', { name: 'Arcadia Ovası' })).toBeVisible()
     await expect(p.getByRole('heading', { name: /NASA SWIM/ })).toBeVisible()
     await expect(p.getByText(/Bu noktada buz tutarlılığı/)).toBeVisible()
+  })
+})
+
+test.describe('küre üzerinde buz katmanı', () => {
+  test('Mars ve Ay’da su buzu katmanı açılır, Mars’ta derinlik seçilir', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.goto('./?b=mars')
+    await ready(page)
+    const btn = page.locator('.toolbar button', { hasText: /❄/ })
+    await expect(btn).toBeEnabled({ timeout: 40_000 })
+    await btn.click()
+    const legend = page.locator('.legend', { hasText: 'NASA SWIM' })
+    await expect(legend).toBeVisible()
+    await legend.getByRole('button', { name: '0–1 m' }).click()
+    await expect(legend.getByRole('button', { name: '0–1 m' })).toHaveClass(/on/)
+    await btn.click()
+    await expect(legend).toBeHidden()
+
+    await page.goto('./?b=moon')
+    await ready(page)
+    await expect(btn).toBeEnabled({ timeout: 40_000 })
+    await btn.click()
+    await expect(page.locator('.legend', { hasText: 'LRO Diviner' })).toBeVisible()
+    expect(errors).toEqual([])
+  })
+})
+
+test.describe('Artemis başa baş', () => {
+  test('ışınla buza ulaşılan bölgelerde su istasyonu başa baş süresi gösterilir', async ({ page }) => {
+    await page.goto('./?b=moon&mode=artemis')
+    await ready(page)
+    const p = panel(page)
+    await expect(p.getByRole('heading', { name: /Artemis III aday bölgeleri/ })).toBeVisible()
+    await expect(p.getByText(/10 kW lazerli su istasyonu/).first()).toBeVisible({ timeout: 60_000 })
+    await expect(p.getByText(/başa baş \d+ (hafta|ay|yıl)/).first()).toBeVisible()
   })
 })
 

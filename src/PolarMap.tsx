@@ -29,7 +29,7 @@ interface Props {
 }
 
 /** Buz derinliği rengi: yüzeyde kararlı (soğuk tuzak) parlak camgöbeği, derinde kararlı olanlar derinleştikçe koyu mavi */
-function iceColor(cm: number): [number, number, number] {
+export function iceColor(cm: number): [number, number, number] {
   if (cm === 0) return [150, 245, 255]
   const t = Math.min(1, Math.sqrt(cm / 100))
   return [Math.round(70 - 50 * t), Math.round(130 - 95 * t), Math.round(225 - 105 * t)]

@@ -7,6 +7,8 @@ import { PolarMap } from './PolarMap'
 import { sizeSystem, type SimResult } from './solar'
 import { simulateStation, type StationResult } from './station'
 import { TimeChart } from './TimeChart'
+import { ECON, stationMass } from './economics'
+import { PaybackBlock } from './PaybackBlock'
 import { run } from './workerClient'
 
 interface Props {
@@ -16,6 +18,8 @@ interface Props {
   waterWt: number
   /** Kule noktasının yıllık güneş simülasyonu (kule güç sistemi boyutu için) */
   res: SimResult
+  /** Dünya'dan yüzeye taşıma maliyeti ($/kg), başa baş hesabı için */
+  costPerKg: number
   onOpenBeam?: (tx: Pt, rx: Pt, route: Pt[]) => void
 }
 
@@ -23,7 +27,7 @@ const POWERS = [10, 50, 100]
 const START = Date.UTC(2027, 0, 1)
 
 /** Su üretim istasyonu: kule → lazer → buz fabrikası → gezginle üsse taşıma, bir yıl saat saat */
-export function StationBlock({ data, tower, target, waterWt, res, onOpenBeam }: Props) {
+export function StationBlock({ data, tower, target, waterWt, res, costPerKg, onOpenBeam }: Props) {
   const [powerKW, setPowerKW] = useState(10)
   const [storage, setStorage] = useState(false)
   const [r, setR] = useState<StationResult | null>(null)
@@ -59,6 +63,14 @@ export function StationBlock({ data, tower, target, waterWt, res, onOpenBeam }: 
     const s = sizeSystem(powerKW, { ...res, longestDarkH: 0, sunFraction: 1, meanElectric: res.sunFraction > 0 ? res.meanElectric / res.sunFraction : 0, heaterWPerM2: 0 })
     return { ...s, storageKWh: 0, rfcMassKg: 0 }
   }, [powerKW, storage, res])
+
+  const mass = useMemo(
+    () =>
+      r
+        ? stationMass({ towerM: 50, laserKW: powerKW, plantKW: r.deliveredKW, powerSystemKg: towerSize.panelMassKg + towerSize.rfcMassKg, rovers: r.haul.roversNeeded })
+        : null,
+    [r, powerKW, towerSize],
+  )
 
   const tons = (kg: number) => (kg >= 1000 ? `${fmt(kg / 1000, 1)} t` : `${fmt(kg)} kg`)
 
@@ -148,6 +160,16 @@ export function StationBlock({ data, tower, target, waterWt, res, onOpenBeam }: 
             onPick={() => {}}
             caption={tt('yeşil = taşıma rotası', 'green = haul route')}
           />
+          {mass && (
+            <PaybackBlock
+              items={mass.items}
+              totalKg={mass.totalKg}
+              waterKgYr={r.totalWaterKg}
+              propellantKgYr={r.propellantKg}
+              electrolysisKg={r.deliveredKW * ECON.electrolyzerKgPerKW}
+              costPerKg={costPerKg}
+            />
+          )}
           {onOpenBeam && r.route && (
             <button className="primary" style={{ marginTop: 8 }} onClick={() => onOpenBeam(tower, target.pt, r.route!.pts)}>
               ⚡ {tt('Işınlama modunda aç (rota ve zamanlı gezintiyle)', 'Open in beaming mode (with route and timed traverse)')}
