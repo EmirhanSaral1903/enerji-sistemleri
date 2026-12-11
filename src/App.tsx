@@ -17,6 +17,10 @@ import { TimeBar } from './SunTime'
 import { DEFAULT_COST } from './cost'
 import { routeCoverage, type RouteCoverage } from './route'
 import { DEFAULT_SITE_QUERY, SITE_COLORS, SitePanel } from './SitePanel'
+import { ARTEMIS_COLOR, ArtemisPanel } from './ArtemisPanel'
+import { ARTEMIS_REGIONS } from './artemis'
+import { ComparePanel, MAX_COMPARE } from './ComparePanel'
+import type { CompareRow } from './compare'
 import type { SiteQuery, SiteResult } from './siteFinder'
 
 interface Pick {
@@ -52,7 +56,7 @@ interface UrlState {
   towers?: Pt[]
   t?: number
   body?: BodyId
-  mode?: 'beam' | 'site'
+  mode?: 'beam' | 'site' | 'artemis'
   pick?: Pt
   tx?: Pt
   rx?: Pt
@@ -82,7 +86,7 @@ function readUrl(): UrlState {
     towers: ptList(q.get('tw')),
     t: Number.isFinite(t) ? t : undefined,
     body: body === 'moon' || body === 'mars' ? body : undefined,
-    mode: mode === 'beam' || mode === 'site' ? mode : undefined,
+    mode: mode === 'beam' || mode === 'site' || mode === 'artemis' ? mode : undefined,
     pick: parsePt(q.get('p')),
     tx: parsePt(q.get('tx')),
     rx: parsePt(q.get('rx')),
@@ -160,9 +164,39 @@ export default function App() {
   }, [playing, speedH])
   const sunPoint = useMemo(() => (sunMode && focus ? subsolarPoint(focus, timeMs) : null), [sunMode, focus, timeMs])
 
+  /** Grafiklerden güneş zamanına atla */
+  const jumpTime = (ms: number) => {
+    setSunMode(true)
+    setPlaying(false)
+    setTimeMs(ms)
+  }
+
   const [costPerKg, setCostPerKg] = useState<Record<BodyId, number>>(DEFAULT_COST)
 
   const [siteMode, setSiteMode] = useState(false)
+  const [artemisMode, setArtemisMode] = useState(false)
+  // Karşılaştırma listesi tarayıcıda saklanır
+  const [compareOpen, setCompareOpen] = useState(false)
+  const [compareRows, setCompareRowsState] = useState<CompareRow[]>(() => {
+    try {
+      const v = JSON.parse(window.localStorage.getItem('compare') ?? '[]')
+      return Array.isArray(v) ? v : []
+    } catch {
+      return []
+    }
+  })
+  const setCompareRows = (rows: CompareRow[]) => {
+    setCompareRowsState(rows)
+    try {
+      window.localStorage.setItem('compare', JSON.stringify(rows))
+    } catch {
+      /* depolama kapalı olabilir */
+    }
+  }
+  const addCompare = (row: CompareRow) => {
+    const rest = compareRows.filter((r) => r.id !== row.id)
+    setCompareRows([...rest, row].slice(-MAX_COMPARE))
+  }
   const [siteQuery, setSiteQuery] = useState<SiteQuery>(DEFAULT_SITE_QUERY)
   const [siteResults, setSiteResults] = useState<SiteResult[]>([])
   const [data, setData] = useState<NasaData | null>(null)
@@ -200,6 +234,9 @@ export default function App() {
     } else if (u.mode === 'site' && id === 'moon') {
       setSiteMode(true)
       later(() => flyTo('moon', -89.5, 0, 1.6))
+    } else if (u.mode === 'artemis' && id === 'moon') {
+      setArtemisMode(true)
+      later(() => flyTo('moon', -87, 0, 1.6))
     } else if (u.pick) {
       const p = u.pick
       setPicks((s) => ({ ...s, [id]: { lat: p.lat, lon: p.lon } }))
@@ -230,6 +267,8 @@ export default function App() {
         if (focus === 'moon' && extraTowers.length) q.set('tw', extraTowers.map(ptStr).join(';'))
       } else if (siteMode) {
         q.set('mode', 'site')
+      } else if (artemisMode && focus === 'moon') {
+        q.set('mode', 'artemis')
       } else if (picks[focus]) {
         q.set('p', ptStr(picks[focus]!))
         q.set('h', String(opts[focus].heightM))
@@ -239,7 +278,7 @@ export default function App() {
     const str = q.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%3B/g, ';')
     const url = `${window.location.pathname}${str ? `?${str}` : ''}`
     if (url !== window.location.pathname + window.location.search) window.history.replaceState(null, '', url)
-  }, [focus, beamMode, siteMode, beamPts, beamCfg.tech, beamCfg.towerM, picks, opts, sunMode, playing, timeMs, route, extraTowers])
+  }, [focus, beamMode, siteMode, artemisMode, beamPts, beamCfg.tech, beamCfg.towerM, picks, opts, sunMode, playing, timeMs, route, extraTowers])
 
   const [copied, setCopied] = useState(false)
   const copyLink = () => {
@@ -343,6 +382,21 @@ export default function App() {
     flyTo('moon', r.lat, r.lon, 1.25)
   }
 
+  /** Artemis bölgesini analiz panelinde aç (kutup için dikey panel, 10 m direk) */
+  const artemisAnalyze = (p: Pt, name: string, note: string) => {
+    setArtemisMode(false)
+    setPicks((s) => ({ ...s, moon: { lat: p.lat, lon: p.lon, name, note } }))
+    setOptsState((s) => ({ ...s, moon: { ...s.moon, heightM: 10, panel: 'dikey' } }))
+    flyTo('moon', p.lat, p.lon, 1.25)
+  }
+  const artemisBeam = (tx: Pt, rx: Pt) => {
+    setArtemisMode(false)
+    setSiteMode(false)
+    setBeamMode(true)
+    setBeamCfg((c) => ({ ...c, towerM: 50 }))
+    runScenario('moon', { name: '', note: '', tx, rx })
+  }
+
   /** Bulunan yerden hedefe ışınlama senaryosu kur */
   const beamSite = (r: SiteResult) => {
     if (!siteQuery.target) return
@@ -437,6 +491,8 @@ export default function App() {
               markers={
                 beamMode && id === 'moon' && extraTowers.length
                   ? extraTowers.map((t) => ({ ...t, color: '#ff9f43' }))
+                  : artemisMode && id === 'moon'
+                  ? ARTEMIS_REGIONS.map((r) => ({ ...r.pt, color: ARTEMIS_COLOR }))
                   : siteMode && id === 'moon'
                   ? [
                       ...siteResults.map((r, i) => ({ lat: r.lat, lon: r.lon, color: SITE_COLORS[i] })),
@@ -448,7 +504,7 @@ export default function App() {
           ))}
         </Suspense>
         <LabelTracker refs={{ moon: moonLabel, mars: marsLabel }} />
-        <ViewShift active={!!focus && (beamMode || siteMode || !!pick)} />
+        <ViewShift active={!!focus && (beamMode || siteMode || artemisMode || !!pick)} />
         <CameraControls
           ref={controls}
           minDistance={focusedBody ? focusedBody.sceneRadius * 1.004 : 3}
@@ -486,6 +542,7 @@ export default function App() {
                 setShowHeat(false)
                 setBeamMode(false)
                 setSiteMode(false)
+                setArtemisMode(false)
               }}
             >
               ← {tt('Tüm gezegenler', 'All bodies')}
@@ -510,6 +567,7 @@ export default function App() {
               disabled={!data}
               onClick={() => {
                 setSiteMode(false)
+                setArtemisMode(false)
                 setBeamMode((v) => !v)
               }}
             >
@@ -525,6 +583,9 @@ export default function App() {
             >
               ☀ {sunMode ? tt('Güneş zamanını kapat', 'Close sun time') : tt('Güneş zamanı', 'Sun time')}
             </button>
+            <button className={compareOpen ? 'active' : ''} onClick={() => setCompareOpen((v) => !v)} title={tt('Eklenen yerleri yan yana karşılaştır', 'Compare saved sites side by side')}>
+              ⚖ {tt('Karşılaştır', 'Compare')} ({compareRows.length})
+            </button>
             <button onClick={copyLink} title={tt('Bu görünümün bağlantısını kopyala', 'Copy a link to this view')}>
               {copied ? tt('✓ Kopyalandı', '✓ Copied') : tt('🔗 Paylaş', '🔗 Share')}
             </button>
@@ -534,11 +595,26 @@ export default function App() {
                 disabled={!data?.polarDem}
                 onClick={() => {
                   setBeamMode(false)
+                  setArtemisMode(false)
                   if (!siteMode) flyTo('moon', siteQuery.pole === 's' ? -89.5 : 89.5, 0, 1.6)
                   setSiteMode((v) => !v)
                 }}
               >
                 🔍 {siteMode ? tt('Aramayı kapat', 'Close search') : tt('En iyi yeri bul', 'Find best site')}
+              </button>
+            )}
+            {focus === 'moon' && (
+              <button
+                className={artemisMode ? 'active site' : 'site'}
+                disabled={!data?.polarDem}
+                onClick={() => {
+                  setBeamMode(false)
+                  setSiteMode(false)
+                  if (!artemisMode) flyTo('moon', -87, 0, 1.6)
+                  setArtemisMode((v) => !v)
+                }}
+              >
+                🚀 {artemisMode ? tt('Artemis listesini kapat', 'Close Artemis list') : tt('Artemis III bölgeleri', 'Artemis III regions')}
               </button>
             )}
           </div>
@@ -611,9 +687,9 @@ export default function App() {
         />
       )}
       {focus && siteMode && !sunPoint && <div className="hint">{tt('Hedefi değiştirmek için yüzeye ya da haritaya tıkla', 'Click the surface or the map to move the target')}</div>}
-      {focus && !beamMode && !siteMode && !pick && !sunPoint && <div className="hint">{tt('Analiz için yüzeyde bir noktaya tıkla · sürükleyerek döndür · tekerlekle yakınlaş', 'Click a point on the surface to analyse it · drag to rotate · scroll to zoom')}</div>}
+      {focus && !beamMode && !siteMode && !artemisMode && !pick && !sunPoint && <div className="hint">{tt('Analiz için yüzeyde bir noktaya tıkla · sürükleyerek döndür · tekerlekle yakınlaş', 'Click a point on the surface to analyse it · drag to rotate · scroll to zoom')}</div>}
 
-      {focusedBody && focus && beamMode && (
+      {focusedBody && focus && beamMode && !compareOpen && (
         <BeamPanel
           body={focusedBody}
           data={data}
@@ -635,10 +711,12 @@ export default function App() {
           onPick={(lat, lon) => setBeamPoint(focus, beamNext, { lat, lon })}
           onScenario={(sc) => runScenario(focus, sc)}
           onClose={() => setBeamMode(false)}
+          sunTimeMs={sunMode ? timeMs : null}
+          onJumpTime={jumpTime}
         />
       )}
 
-      {focus === 'moon' && siteMode && data && (
+      {focus === 'moon' && siteMode && data && !compareOpen && (
         <SitePanel
           data={data}
           query={siteQuery}
@@ -652,7 +730,29 @@ export default function App() {
         />
       )}
 
-      {focusedBody && pick && focus && !beamMode && !siteMode && (
+      {focus && compareOpen && (
+        <ComparePanel
+          rows={compareRows}
+          setRows={setCompareRows}
+          onClose={() => setCompareOpen(false)}
+          onGo={(r) => {
+            setCompareOpen(false)
+            setBeamMode(false)
+            setSiteMode(false)
+            setArtemisMode(false)
+            setFocus(r.body)
+            setPicks((s) => ({ ...s, [r.body]: { lat: r.lat, lon: r.lon, name: r.name } }))
+            setOptsState((s) => ({ ...s, [r.body]: { ...s[r.body], panel: r.panel, heightM: r.heightM } }))
+            setTimeout(() => flyTo(r.body, r.lat, r.lon, Math.abs(r.lat) > 80 ? 1.25 : 3), r.body === focus ? 0 : 900)
+          }}
+        />
+      )}
+
+      {focus === 'moon' && artemisMode && data?.polarDem && !compareOpen && (
+        <ArtemisPanel data={data} onAnalyze={artemisAnalyze} onBeam={artemisBeam} onClose={() => setArtemisMode(false)} />
+      )}
+
+      {focusedBody && pick && focus && !beamMode && !siteMode && !compareOpen && !(artemisMode && focus === 'moon') && (
         <AnalysisPanel
           body={focusedBody}
           pick={pick}
@@ -664,6 +764,8 @@ export default function App() {
           setCostPerKg={(v) => setCostPerKg((c) => ({ ...c, [focus]: v }))}
           onPick={(lat, lon) => applyPick(focus, { lat, lon })}
           onClose={() => setPicks((s) => ({ ...s, [focus]: null }))}
+          onJumpTime={jumpTime}
+          onCompare={addCompare}
         />
       )}
     </div>

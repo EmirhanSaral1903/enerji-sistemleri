@@ -1,0 +1,241 @@
+import { useMemo, useState } from 'react'
+import type { BodyId } from './bodies'
+import type { HorizonProfile } from './horizon'
+import { fmt, fmtHours, fmtMass, getLang, pct, tt } from './i18n'
+import { simulateMission } from './mission'
+import type { SimOptions, SimResult, Sizing } from './solar'
+import { TimeChart } from './TimeChart'
+
+interface Props {
+  body: BodyId
+  lat: number
+  lon: number
+  opts: SimOptions
+  horizon: HorizonProfile | null
+  /** Profil yoksa eşdeğer ufuk açısı (derece) */
+  horizonDeg: number
+  elevationM: number
+  res: SimResult
+  size: Sizing
+  loadKW: number
+  /** Güneş zamanı açıksa başlangıç olarak o an önerilir */
+  sunTimeMs?: number | null
+  onJumpTime?: (ms: number) => void
+}
+
+const DURATIONS = [30, 90, 180, 365, 687]
+const STORAGE_SCALES = [0.25, 0.5, 0.75, 1, 1.5, 2, 3]
+const PANEL_SCALES = [0.75, 1, 1.1, 1.25, 1.5, 2, 3]
+
+const dayStartUTC = (ms: number) => Math.floor(ms / 86400e3) * 86400e3
+const toDateInput = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
+export function MissionTimeline(p: Props) {
+  const [startMs, setStartMs] = useState(() => dayStartUTC(p.sunTimeMs ?? Date.now()))
+  const [days, setDays] = useState(p.body === 'moon' ? 365 : 687)
+  const [scale, setScale] = useState(1)
+  const [pScale, setPScale] = useState(1)
+  const isMars = p.body === 'mars'
+
+  const storageKWh = p.size.storageKWh * scale
+  const base = useMemo(() => {
+    if (!Number.isFinite(p.size.panelAreaM2)) return null
+    return {
+      body: p.body,
+      lat: p.lat,
+      lon: p.lon,
+      startMs,
+      days,
+      panel: p.opts.panel,
+      efficiency: p.opts.efficiency,
+      thermalFactor: 1 - p.res.thermalLoss,
+      horizon: p.horizon,
+      horizonDeg: p.horizonDeg,
+      elevationM: p.elevationM,
+      dust: p.opts.dust,
+      tau: p.opts.tau,
+      loadKW: p.loadKW,
+      panelAreaM2: p.size.panelAreaM2,
+      storageKWh,
+      heaterW: p.size.heaterW,
+      stepH: isMars ? 0.5 : 1,
+    }
+  }, [p.body, p.lat, p.lon, startMs, days, p.opts, p.res.thermalLoss, p.horizon, p.horizonDeg, p.elevationM, p.loadKW, p.size, storageKWh, isMars])
+  const result = useMemo(() => (base ? simulateMission({ ...base, panelAreaM2: base.panelAreaM2 * pScale }) : null), [base, pScale])
+  // Kesinti varsa: bu takvimde kesintisiz çalışan en hafif panel + batarya bileşimi (yakıt hücresi kütlesiyle)
+  const [fix, setFix] = useState<{ key: unknown; p: number; b: number; massKg: number } | 'none' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const findFix = () => {
+    if (!base) return
+    setBusy(true)
+    setTimeout(() => {
+      let best: { key: unknown; p: number; b: number; massKg: number } | null = null
+      for (const ps of PANEL_SCALES)
+        for (const bs of STORAGE_SCALES) {
+          const mass = p.size.panelAreaM2 * ps * 2.5 + (p.size.storageKWh * bs * 1000) / 600
+          if (best && mass >= best.massKg) continue
+          const r = simulateMission({ ...base, panelAreaM2: p.size.panelAreaM2 * ps, storageKWh: p.size.storageKWh * bs })
+          if (r.unmetH === 0) best = { key: base, p: ps, b: bs, massKg: mass }
+        }
+      setFix(best ?? 'none')
+      setBusy(false)
+    }, 20)
+  }
+  const fixNow = fix === 'none' || (fix && fix.key === base) ? fix : null
+
+  const dateFmt = new Intl.DateTimeFormat(getLang() === 'en' ? 'en-GB' : 'tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+  const daysFrom = (ms: number) => (ms - startMs) / 86400e3
+
+  return (
+    <section>
+      <h3>{tt('Görev takvimi (gerçek tarihlerle)', 'Mission timeline (real dates)')}</h3>
+      <p className="muted" style={{ marginTop: 0 }}>
+        {tt(
+          'Yukarıdaki boyutlandırma yıllık ortalamaya göredir. Burada aynı panel ve batarya, seçilen tarihten itibaren güneşin gerçek konumuyla saat saat çalıştırılır.',
+          'The sizing above uses annual averages. Here the same panels and battery run hour by hour with the real position of the Sun from the chosen date.',
+        )}
+      </p>
+      <div className="row2">
+        <label>
+          {tt('Başlangıç (UTC)', 'Start (UTC)')}
+          <input
+            type="date"
+            value={toDateInput(startMs)}
+            onChange={(e) => {
+              const v = Date.parse(e.target.value + 'T00:00:00Z')
+              if (Number.isFinite(v)) setStartMs(v)
+            }}
+          />
+        </label>
+        <label>
+          {tt('Süre', 'Duration')}
+          <select value={days} onChange={(e) => setDays(+e.target.value)}>
+            {DURATIONS.filter((d) => d !== 687 || isMars).map((d) => (
+              <option key={d} value={d}>
+                {d === 687 ? tt('1 Mars yılı', '1 Mars year') : `${d} ${tt('gün', 'days')}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {tt('Panel alanı', 'Panel area')}
+          <select value={pScale} onChange={(e) => setPScale(+e.target.value)}>
+            {PANEL_SCALES.map((s) => (
+              <option key={s} value={s}>
+                {s === 1 ? tt('önerilen', 'sized') : `× ${fmt(s, 2)}`} · {fmt(p.size.panelAreaM2 * s)} m²
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {tt('Batarya', 'Battery')}
+          <select value={scale} onChange={(e) => setScale(+e.target.value)}>
+            {STORAGE_SCALES.map((s) => (
+              <option key={s} value={s}>
+                {s === 1 ? tt('önerilen', 'sized') : `× ${fmt(s, 2)}`} · {fmt(p.size.storageKWh * s)} kWh
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {!result ? (
+        <p className="warn">{tt('Bu noktada panel üretimi yok; takvim hesaplanamaz.', 'No panel output here; the timeline cannot be computed.')}</p>
+      ) : (
+        <>
+          <div className={result.unmetH > 0 ? 'los bad' : 'los ok'}>
+            {result.unmetH > 0
+              ? tt(
+                  `✗ Batarya ${fmtHours(result.unmetH)} boyunca yetmiyor (toplam ${fmt(result.unmetKWh)} kWh eksik). İlk kez ${dateFmt.format(new Date(result.minSocAtMs))} civarında boşalıyor.`,
+                  `✗ The battery falls short for ${fmtHours(result.unmetH)} (${fmt(result.unmetKWh)} kWh missing in total). It first runs empty around ${dateFmt.format(new Date(result.minSocAtMs))}.`,
+                )
+              : tt(
+                  `✓ ${days} gün boyunca yük kesintisiz karşılanıyor. Batarya en fazla %${fmt((1 - result.minSoc) * 100)} boşalıyor (${dateFmt.format(new Date(result.minSocAtMs))}).`,
+                  `✓ The load is met without interruption for ${days} days. The battery drains at most ${fmt((1 - result.minSoc) * 100)}% (${dateFmt.format(new Date(result.minSocAtMs))}).`,
+                )}
+          </div>
+          {result.unmetH > 0 && !fixNow && (
+            <button className="primary" style={{ marginBottom: 8 }} onClick={findFix} disabled={busy}>
+              {busy ? tt('Aranıyor…', 'Searching…') : tt('Kesintisiz en hafif sistemi bul', 'Find the lightest gap-free system')}
+            </button>
+          )}
+          {fixNow && (
+            <p className={fixNow === 'none' ? 'warn' : 'muted'} style={{ marginTop: 0 }}>
+              {fixNow === 'none' ? (
+                tt('Panel 3, batarya 3 katına çıksa bile kesinti kalıyor: burada güneş tek başına yetmiyor.', 'Gaps remain even with 3× panels and 3× battery: solar alone is not enough here.')
+              ) : (
+                <>
+                  {tt('Bu takvimde kesintisiz çalışan en hafif bileşim', 'Lightest gap-free combination for this period')}:{' '}
+                  <b>
+                    {tt('panel', 'panels')} × {fmt(fixNow.p, 2)} ({fmt(p.size.panelAreaM2 * fixNow.p)} m²), {tt('batarya', 'battery')} × {fmt(fixNow.b, 2)} ({fmt(p.size.storageKWh * fixNow.b)} kWh)
+                  </b>
+                  , {tt('panel + yakıt hücresi', 'panels + fuel cell')} {fmtMass(fixNow.massKg)}.{' '}
+                  {(fixNow.p !== pScale || fixNow.b !== scale) && (
+                    <button
+                      className="link"
+                      style={{ marginLeft: 0 }}
+                      onClick={() => {
+                        setPScale(fixNow.p)
+                        setScale(fixNow.b)
+                      }}
+                    >
+                      {tt('Uygula', 'Apply')}
+                    </button>
+                  )}
+                </>
+              )}
+            </p>
+          )}
+          <TimeChart
+            startMs={result.startMs}
+            stepH={result.stepH}
+            line={result.soc}
+            lineLabel={tt('batarya', 'battery')}
+            area={result.genKW}
+            areaLabel={tt('panel gücü', 'panel power')}
+            areaUnit="kW"
+            areaRef={p.loadKW}
+            flags={result.short}
+            flagLabel={tt('yük karşılanamadı', 'load not met')}
+            onPickTime={p.onJumpTime}
+          />
+          <div className="stats">
+            {!isMars && (
+              <div className="stat">
+                <span>{result.firstDark ? (daysFrom(result.firstDark.atMs) < 0.05 ? tt('hemen', 'at once') : `${fmt(daysFrom(result.firstDark.atMs), 1)} ${tt('gün', 'd')}`) : '—'}</span>
+                <small>
+                  {result.firstDark
+                    ? `${tt('ilk karanlığa kadar', 'until first darkness')} (${fmtHours(result.firstDark.hours)})`
+                    : tt('görev boyunca hiç karanlık yok', 'no darkness during the mission')}
+                </small>
+              </div>
+            )}
+            <div className="stat">
+              <span>{result.longestDark ? fmtHours(result.longestDark.hours) : '—'}</span>
+              <small>
+                {tt('en uzun karanlık', 'longest darkness')}
+                {result.longestDark && ` · ${dateFmt.format(new Date(result.longestDark.atMs))}`}
+              </small>
+            </div>
+            <div className="stat">
+              <span>{pct(result.sunFraction)}</span>
+              <small>{tt('bu dönemde güneş alan süre', 'time in sunlight in this period')} ({tt('yıllık', 'annual')} {pct(p.res.sunFraction)})</small>
+            </div>
+            <div className="stat">
+              <span>{fmt(result.meanGenKW, 1)} kW</span>
+              <small>{tt('ortalama panel gücü', 'mean panel power')} / {fmt(p.loadKW)} kW {tt('yük', 'load')}</small>
+            </div>
+          </div>
+          <p className="muted">
+            {tt('Karanlık dönem sayısı', 'Dark spells')}: <b>{result.darkSpells}</b>.{' '}
+            {p.onJumpTime && tt('Grafiğe tıklayınca güneş zamanı o ana gider. ', 'Click the chart to jump the sun time to that moment. ')}
+            {isMars
+              ? tt('Mars’ta güneşin yeri Mars24 algoritmasıyla, toz o tarihin Ls değerine göre hesaplanır.', 'On Mars the Sun follows the Mars24 algorithm and dust follows the Ls of each date.')
+              : p.horizon
+                ? tt('Ay kutbunda güneşin gerçek yönü LOLA arazi ufkuyla karşılaştırılır. Ay tutulmaları (Dünya gölgesi) dahil değildir.', 'At the lunar pole the real direction of the Sun is checked against the LOLA terrain horizon. Lunar eclipses (Earth’s shadow) are not included.')
+                : tt('Ay tutulmaları (Dünya gölgesi) dahil değildir.', 'Lunar eclipses (Earth’s shadow) are not included.')}
+          </p>
+        </>
+      )}
+    </section>
+  )
+}

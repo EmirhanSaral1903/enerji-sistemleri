@@ -45,6 +45,7 @@ button, select, input { font: inherit; }
 .panel label { display: block; font-size: 13px; margin-bottom: 12px; color: #cfd4e4; }
 .panel select { display: block; width: 100%; margin-top: 4px; background: #161a2b; color: #e6e9f2; border: 1px solid #2a3150; border-radius: 6px; padding: 6px; }
 .panel input[type=range] { display: block; width: 100%; margin-top: 4px; accent-color: #8a63ff; }
+.panel input[type=date] { display: block; width: 100%; margin-top: 4px; background: #161a2b; color: #e6e9f2; border: 1px solid #2a3150; border-radius: 6px; padding: 5px 6px; color-scheme: dark; }
 .muted { color: #8c93a8; font-size: 12px; line-height: 1.5; }
 
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
@@ -154,3 +155,42 @@ button, select, input { font: inherit; }
   .timebar { left: 8px; right: 8px; transform: none; top: 104px; bottom: auto; max-width: none; }
   .tb-row input { width: 150px; }
 }
+
+/* Görev takvimi ve zaman grafikleri */
+.row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 10px;
+}
+.row2 label {
+  margin-bottom: 8px;
+}
+.row2 input,
+.row2 select {
+  width: 100%;
+  min-width: 0;
+}
+.timechart {
+  margin: 10px 0 6px;
+}
+.tc-legend {
+  font-size: 11px;
+  color: #9aa3bf;
+  min-height: 30px;
+  line-height: 1.35;
+}
+
+.traverse { margin-top: 14px; border-top: 1px solid #23284a; padding-top: 10px; }
+.traverse h4 { margin: 0 0 6px; font-size: 13px; color: #c9b6ff; }
+.panel input[type=datetime-local] { display: block; width: 100%; margin-top: 4px; background: #161a2b; color: #e6e9f2; border: 1px solid #2a3150; border-radius: 6px; padding: 5px 6px; color-scheme: dark; }
+
+/* Karşılaştırma */
+.compare-add { margin-top: 10px; background: #1d2238; color: #e6e9f2; border: 1px solid #2a3150; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 12px; }
+.compare-add:hover { border-color: #8a63ff; }
+.compare-scroll { overflow-x: auto; margin: 0 -4px; }
+table.compare { border-collapse: collapse; font-size: 12px; min-width: 100%; }
+table.compare th, table.compare td { padding: 6px 8px; border-bottom: 1px solid #1d2238; vertical-align: top; text-align: left; white-space: nowrap; }
+table.compare th { min-width: 130px; white-space: normal; font-weight: 600; }
+table.compare th .sub { font-weight: 400; color: #8c93a8; font-size: 11px; margin-top: 2px; }
+table.compare td:first-child { color: #9aa3bf; white-space: normal; min-width: 110px; position: sticky; left: 0; background: #0f1222; }
+table.compare td.best { color: #7ff0b0; font-weight: 700; }

@@ -44,6 +44,23 @@ kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Aray�
     kulelerin rotanın yüzde kaçını gördüğü, en uzun kör parça hesaplanır. "En iyi ek kuleyi öner", LRO'ya göre
     zamanın en az yarısında güneş alan hücreler arasından kapsamayı en çok artıran yeri bulur. Örnek: Shackleton
     tabanındaki 7,3 km'lik rotayı kenar kulesi %72 görür, önerilen ikinci kuleyle %100 olur.
+- **Görev takvimi (gerçek tarihlerle):** analiz panelindeki panel ve batarya, seçilen tarihten itibaren 30 gün – 1 Mars
+  yılı boyunca güneşin gerçek konumuyla saat saat çalıştırılır. Grafik batarya doluluğunu, panel gücünü ve yükün
+  karşılanamadığı saatleri gösterir; ilk karanlığa kalan süre ve en uzun karanlık tarihleriyle verilir. "Kesintisiz en
+  hafif sistemi bul" panel ve batarya çarpanlarını tarayıp o dönemde hiç kesinti yaşamayan en hafif bileşimi önerir.
+  Örnek: connecting ridge'de yıllık ortalamayla boyutlanan 10 kW'lık sistem Aralık 2026'dan itibaren güney kışında
+  ~32 gün kesinti yaşar; panel × 2 ve batarya × 1,5 ile kesinti kalmaz. Grafiğe tıklayınca güneş zamanı o ana gider.
+- **Zamanlı gezinti:** gezgin rotası gerçek tarihte kat edilir. Kuleler güneşle çalışır; her kulenin kendi arazi ufkuna
+  göre karanlıkta kaldığı saatlerde ışın kesilir (isteğe bağlı gece deposu). Gezgin bataryayla sürer, kör parçaya girmeden
+  önce yetecek kadar şarj eder, ışın yoksa bekler. Sonuç: varış zamanı, sürüş / şarj / bekleme süreleri, en düşük
+  batarya, mahsur kalınan yer.
+- **Artemis III aday bölgeleri:** NASA'nın Ekim 2024'te açıkladığı dokuz bölge haritada ve 3D Ay'da gösterilir. Her biri
+  için LRO verisiyle en aydınlık düz nokta (eğim ≤ 10°), 15 km içindeki kalıcı gölge alanı ve 50 m kuleden ışınla
+  ulaşılabilen en yakın gölge hesaplanır; tek tıkla analiz ya da ışınlama senaryosu açılır. Noktalar resmi değil, açık
+  kaynaklı bir sayısallaştırmadan alınan yaklaşık temsilî noktalardır.
+- **Yan yana karşılaştırma:** analiz panelinden en fazla 6 yer (Ay ve Mars karışık) eklenir; güneş oranı, en uzun
+  karanlık, panel alanı, depolama, kütle ve taşıma maliyeti tek tabloda, en iyi değerler işaretli. Tablo CSV ya da
+  paylaşılabilir PNG olarak indirilir; liste tarayıcıda saklanır.
 - **Canlı güneş ve zaman çubuğu:** gerçek tarih için güneşin altındaki nokta hesaplanır ve gezegen o anki gibi
   aydınlatılır. Oynat / hızlandır (1 saat – 1 hafta / saniye), tarih seç, "şimdi"ye dön. Seçili noktada güneşin yüksekliği
   ve yönü, Ay kutuplarında ise o an arazi ufkunun arkasında kalıp kalmadığı gösterilir (ufuk grafiğinde nokta olarak).
@@ -75,6 +92,10 @@ Otomatik testler (`npm test`) bu doğrulamayı tekrarlanabilir 100 rastgele nokt
 
 Mars toz iklimi rover ölçümlerinin tipik aralıklarıyla test edilir (Spirit, Opportunity, Curiosity, Pathfinder):
 afel mevsiminde τ ≈ 0,3–0,5, perihel mevsiminde 0,7–1,3.
+
+Görev takvimi Ay ekvatorunda ~14,8 günlük geceyi ve yılda 12–13 karanlık dönemi, Mars'ta her sol bir geceyi verdiği
+için test edilir; zamanlı gezintide kule karanlıktayken bekleme, gece deposuyla beklemenin kalkması ve kör parçada
+mahsur kalma senaryoları denenir.
 
 Güneş konumu gerçek olaylarla test edilir: Curiosity (2012-08-06) ve Perseverance (2021-02-18) iniş anlarında Ls ve
 yerel saat görev kayıtlarıyla, Ay'da 2024-04-23 dolunayı ve 2024-04-08 güneş tutulması anındaki evre ve güneş altı nokta.
@@ -115,6 +136,7 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | Ay kutup güneş görünürlüğü | [LRO LOLA AVGVISIB_85S/85N_060M](https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/extras/illumination/img/) (Mazarico vd. 2011) |
 | Mars yükseklik (4 ve 16 piksel/derece) | [MGS MOLA MEGDR](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html) |
 | Mars renk haritası | [Viking MDIM2.1 renkli mozaik](https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m) (NASA/JPL/USGS) |
+| Artemis III aday bölgeleri | [NASA, 28 Ekim 2024](https://www.nasa.gov/news-release/nasa-provides-update-on-artemis-iii-moon-landing-regions/) duyurusu; yaklaşık noktalar [lunar-lookout](https://github.com/manitkalr1/lunar-lookout) / Team AFUQ sayısallaştırması (MIT) |
 
 ## Proje yapısı
 
@@ -127,6 +149,10 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | `src/route.ts` | Gezgin rotası kapsaması ve ek kule önerisi |
 | `src/ephemeris.ts` | Gerçek tarihte güneş altı nokta, güneş yüksekliği / yönü, Mars yerel saati |
 | `src/cost.ts` | Yüzeye taşıma maliyeti varsayımları |
+| `src/mission.ts` | Gerçek takvimle görev simülasyonu (batarya doluluğu) |
+| `src/traverse.ts` | Zamanlı gezinti: kule güneşi, gezgin bataryası, şarj / bekleme |
+| `src/artemis.ts` | Artemis III aday bölgeleri ve bölge analizi |
+| `src/compare.ts` | Karşılaştırma tablosu, CSV ve PNG dışa aktarma |
 | `src/data.ts` | NASA verisini yükleme, yükseklik ve aydınlanma örnekleme |
 | `src/heatmap.ts` | Isı haritası |
 | `src/i18n.ts` | Türkçe / İngilizce metinler ve sayı biçimleri |
@@ -149,5 +175,10 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 - Ay efemerisi ortalama yörünge elemanlarıyla hesaplanır; libration ve küçük dönemsel terimler yok sayıldığı için
   güneş altı nokta birkaç derece sapabilir. Mars24 algoritması dakikalar düzeyinde doğrudur. Canlı güneş görseldir;
   yıllık enerji hesapları zamandan bağımsız istatistik simülasyonla yapılır.
+- Görev takvimi ve zamanlı gezintide Ay tutulmaları (Dünya gölgesi) yoktur; sıcaklık etkisi yıllık ortalama bir
+  çarpanla uygulanır. Gezgin her zaman sabit hızla sürer; eğim ve arazi zorluğu hesaba katılmaz.
+- Artemis bölgelerinden Cabeus B yakınındaki zirve ve Nobile Kenarı 2, 240 m'lik kutup haritasının dışında kaldığı için
+  yalnızca küresel modelle incelenebilir; Mons Mouton Platosu haritanın köşesinde olduğundan oradaki görüş hattı
+  küresel yükseklik haritasıyla hesaplanır.
 - Rota ve çoklu kule yalnızca Ay kutuplarında çalışır; kule menzili 40 km ile sınırlıdır. Maliyet yalnızca taşımayı
   kapsar, donanım üretimi ve operasyon dahil değildir.

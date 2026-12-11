@@ -43,7 +43,7 @@ export function sampleRoute(route: Pt[], stepKm = 0.1): { p: Pt; distKm: number 
   return out
 }
 
-function visibleFrom(d: NasaData, tower: Pt, p: Pt, cfg: BeamConfig, maxRangeKm: number): boolean {
+export function visibleFrom(d: NasaData, tower: Pt, p: Pt, cfg: BeamConfig, maxRangeKm: number): boolean {
   if (angularDistance(tower, p) * R_KM > maxRangeKm) return false
   return lineOfSight(d, 'moon', tower, p, cfg).clear
 }

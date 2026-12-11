@@ -7,6 +7,8 @@ import { computeHorizon, horizonAt, type HorizonProfile } from './horizon'
 import { sunAltAz, type SunPoint } from './ephemeris'
 import { fmt, fmtLatLon, fmtMass, fmtMoney, getLang, pct, tt } from './i18n'
 import { COST_STEPS, costNote } from './cost'
+import { MissionTimeline } from './MissionTimeline'
+import type { CompareRow } from './compare'
 
 interface Props {
   body: BodyDef
@@ -21,6 +23,10 @@ interface Props {
   setCostPerKg: (v: number) => void
   /** Güneş zamanı açıksa o anki subsolar nokta */
   sunNow?: { sun: SunPoint; timeMs: number } | null
+  /** Görev takviminden güneş zamanına atlama */
+  onJumpTime?: (ms: number) => void
+  /** Karşılaştırma listesine ekleme */
+  onCompare?: (row: CompareRow) => void
 }
 
 function fmtDuration(h: number) {
@@ -28,8 +34,9 @@ function fmtDuration(h: number) {
   return `${fmt(h / 24, 1)} ${tt('gün', 'days')}`
 }
 
-export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick, sunNow, costPerKg, setCostPerKg }: Props) {
+export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick, sunNow, costPerKg, setCostPerKg, onJumpTime, onCompare }: Props) {
   const [loadKW, setLoadKW] = useState(10)
+  const [added, setAdded] = useState(false)
   const elevation = data ? sampleElevation(data, body.id, pick.lat, pick.lon) : null
   const measuredVis = data && body.id === 'moon' ? sampleIllumination(data, pick.lat, pick.lon) : null
   // Ay kutupları: NASA arazisinden gerçek ufuk profili (yoksa LRO ölçümüne kalibre edilen tek açı)
@@ -78,6 +85,36 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
         {fmtLatLon(pick.lat, pick.lon)}
       </div>
       {pick.note && <p className="note">{pick.note}</p>}
+      {onCompare && Number.isFinite(size.panelAreaM2) && (
+        <button
+          className="compare-add"
+          onClick={() => {
+            onCompare({
+              id: `${body.id}:${pick.lat.toFixed(3)},${pick.lon.toFixed(3)}:${opts.panel}:${opts.heightM}:${loadKW}`,
+              body: body.id,
+              name: pick.name ?? '',
+              lat: pick.lat,
+              lon: pick.lon,
+              panel: opts.panel,
+              heightM: opts.heightM,
+              loadKW,
+              sunFraction: res.sunFraction,
+              longestDarkH: res.longestDarkH,
+              meanElectric: res.meanElectric,
+              dailyKWh: res.dailyKWh,
+              panelAreaM2: size.panelAreaM2,
+              storageKWh: size.storageKWh,
+              solarMassKg: size.panelMassKg + size.rfcMassKg,
+              fissionMassKg: size.fissionMassKg,
+              costPerKg,
+            })
+            setAdded(true)
+            setTimeout(() => setAdded(false), 1500)
+          }}
+        >
+          {added ? tt('✓ Eklendi', '✓ Added') : tt('⚖ Karşılaştırmaya ekle', '⚖ Add to comparison')}
+        </button>
+      )}
 
       {now && (
         <div className={`now ${nowState}`}>
@@ -351,6 +388,21 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
             : tt('Bu bölgede nükleer güç daha hafif bir seçenek.', 'Here nuclear power is the lighter option.')}
         </p>
       </section>
+
+      <MissionTimeline
+        body={body.id}
+        lat={pick.lat}
+        lon={pick.lon}
+        opts={opts}
+        horizon={horizon}
+        horizonDeg={-res.horizonDipDeg}
+        elevationM={opts.heightM}
+        res={res}
+        size={size}
+        loadKW={loadKW}
+        sunTimeMs={sunNow?.timeMs}
+        onJumpTime={onJumpTime}
+      />
     </aside>
   )
 }

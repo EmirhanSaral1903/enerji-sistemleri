@@ -18,6 +18,7 @@ import { PolarMap } from './PolarMap'
 import { computeViewshed } from './horizon'
 import { SAMPLE_ROUTES, suggestTower, type RouteCoverage, type TowerSuggestion } from './route'
 import { fmt, fmtLatLon, pct, tt } from './i18n'
+import { TraverseBlock } from './TraverseBlock'
 
 interface Props {
   body: BodyDef
@@ -41,6 +42,8 @@ interface Props {
   setRouteEdit?: (v: boolean) => void
   coverage?: RouteCoverage | null
   routePaths?: { pts: Pt[]; color: string }[]
+  sunTimeMs?: number | null
+  onJumpTime?: (ms: number) => void
 }
 
 
@@ -388,7 +391,7 @@ function Profile({ los }: { los: LosResult }) {
 }
 
 /** Gezgin rotası ve çoklu kule: rota boyunca ışının kesintisiz ulaşıp ulaşmadığı */
-function RouteSection({ data, tx, cfg, route = [], setRoute, extraTowers = [], setExtraTowers, routeEdit, setRouteEdit, coverage, routePaths = [], onScenario }: Props & { data: NasaData }) {
+function RouteSection({ data, tx, cfg, route = [], setRoute, extraTowers = [], setExtraTowers, routeEdit, setRouteEdit, coverage, routePaths = [], onScenario, sunTimeMs, onJumpTime }: Props & { data: NasaData }) {
   const [suggestion, setSuggestion] = useState<TowerSuggestion | null | 'none'>(null)
   const [busy, setBusy] = useState(false)
   const towers = tx ? [tx, ...extraTowers] : extraTowers
@@ -540,6 +543,9 @@ function RouteSection({ data, tx, cfg, route = [], setRoute, extraTowers = [], s
           onPick={(lat, lon) => routeEdit && setRoute?.([...route, { lat, lon }])}
           caption={tt('yeşil = ışın ulaşıyor, kırmızı = kör parça', 'green = beam reaches, red = blind')}
         />
+      )}
+      {coverage && tx && route.length > 1 && !routeEdit && (
+        <TraverseBlock data={data} towers={towers} route={route} cfg={cfg} sunTimeMs={sunTimeMs} onJumpTime={onJumpTime} />
       )}
     </section>
   )
