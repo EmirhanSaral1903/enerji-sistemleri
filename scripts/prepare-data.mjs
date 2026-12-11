@@ -7,6 +7,8 @@
 //   moon_illum_s.bin / moon_illum_n.bin
 //                  Uint8 N×N, polar stereografik, 240 m hücre içindeki en yüksek değer, 0–250 = ortalama güneş görünürlüğü %0–100
 //                  ← LRO LOLA AVGVISIB_85S/85N_060M_201608 (Mazarico vd. 2011)
+//   moon_dem_s.bin / moon_dem_n.bin
+//                  Int16 N×N, polar stereografik 240 m, metre  ← LRO LOLA LDEM_85S/85N_40M
 //   meta.json      boyutlar ve projeksiyon parametreleri
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -84,6 +86,30 @@ for (const pole of ['s', 'n']) {
   console.log(`Ay ${pole === 's' ? 'güney' : 'kuzey'} kutbu: en yüksek ortalama görünürlük %${((maxV / 250) * 100).toFixed(1)}`)
 }
 
+// --- Ay kutup yükseklik haritaları (LOLA LDEM_85x_40M, int16 × 0.5 m) → 240 m, blok ortalaması ---
+const DSRC = 7584
+const DBLOCK = 6
+const DN = Math.floor(DSRC / DBLOCK) // 1264
+for (const pole of ['s', 'n']) {
+  const buf = readFileSync(join(rawDir, `ldem_85${pole}_40m.img`))
+  if (buf.length !== DSRC * DSRC * 2) throw new Error('LDEM boyutu beklenmedik')
+  const out = new Int16Array(DN * DN)
+  let min = Infinity, max = -Infinity
+  for (let r = 0; r < DN; r++) {
+    for (let c = 0; c < DN; c++) {
+      let sum = 0
+      for (let dr = 0; dr < DBLOCK; dr++)
+        for (let dc = 0; dc < DBLOCK; dc++) sum += buf.readInt16LE(((r * DBLOCK + dr) * DSRC + c * DBLOCK + dc) * 2)
+      const m = Math.round((sum / (DBLOCK * DBLOCK)) * 0.5)
+      out[r * DN + c] = m
+      if (m < min) min = m
+      if (m > max) max = m
+    }
+  }
+  writeFileSync(join(outDir, `moon_dem_${pole}.bin`), Buffer.from(out.buffer))
+  console.log(`Ay ${pole === 's' ? 'güney' : 'kuzey'} kutbu yüksekliği (240 m): ${min} … ${max} m`)
+}
+
 writeFileSync(
   join(outDir, 'meta.json'),
   JSON.stringify(
@@ -97,6 +123,12 @@ writeFileSync(
         radiusKm: 1737.4,
         minAbsLat: 85,
         source: 'LRO LOLA AVGVISIB_85x_060M_201608 (Mazarico et al. 2011)',
+      },
+      moonPolarDem: {
+        size: DN,
+        pixelM: 40 * DBLOCK,
+        centerPix: (3790.5 - (DBLOCK - 1) / 2) / DBLOCK,
+        source: 'LRO LOLA LDEM_85x_40M',
       },
     },
     null,

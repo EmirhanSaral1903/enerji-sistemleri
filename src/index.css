@@ -71,3 +71,19 @@ button, select, input { font: inherit; }
 .polar-map canvas { width: 100%; border-radius: 8px; cursor: crosshair; display: block; background: #000; }
 .polar-map .cap { font-size: 11px; color: #6d7490; margin-top: 4px; }
 .link { background: none; border: none; color: #8a63ff; font-size: 11px; cursor: pointer; margin-left: 6px; padding: 0; text-decoration: underline; }
+
+/* Enerji ışınlama */
+.toolbar button.beam.active { background: #4a3a10; border-color: #ffcc4d; }
+.seg { display: flex; gap: 6px; margin-top: 12px; }
+.seg button { flex: 1; background: #151a2c; color: #cfd4e4; border: 1px solid #2a3150; border-radius: 8px; padding: 8px; cursor: pointer; font-size: 13px; }
+.seg button.active.tx { border-color: #ffcc4d; background: #2d2610; }
+.seg button.active.rx { border-color: #00e5ff; background: #0d2a33; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.scenarios { display: flex; flex-direction: column; gap: 6px; }
+.scenarios button { text-align: left; background: #151a2c; color: #e6e9f2; border: 1px solid #2a3150; border-radius: 8px; padding: 8px 10px; cursor: pointer; font-size: 13px; }
+.scenarios button:hover { border-color: #ffcc4d; }
+.los { border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-bottom: 10px; }
+.los.ok { background: #0f2e1d; color: #7ff0b0; border: 1px solid #1f6b43; }
+.los.bad { background: #331418; color: #ff9a9a; border: 1px solid #7a2a31; }
+.profile { display: block; background: #0d1020; border-radius: 8px; }
+.panel td .sub { font-size: 11px; color: #6d7490; }

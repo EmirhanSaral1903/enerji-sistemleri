@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
+import { Line } from '@react-three/drei'
 import type { BodyDef } from './bodies'
 import { loadPlanetTexture } from './textures'
 
@@ -9,6 +10,33 @@ export function latLonToVec(lat: number, lon: number, r: number): THREE.Vector3 
   const phi = ((lon + 180) / 360) * 2 * Math.PI
   const theta = ((90 - lat) * Math.PI) / 180
   return new THREE.Vector3(-Math.cos(phi) * Math.sin(theta), Math.cos(theta), Math.sin(phi) * Math.sin(theta)).multiplyScalar(r)
+}
+
+/** Kameraya uzaklığa göre ölçeklenen, ekranda sabit boyutta görünen iğne işaretçi */
+function ScreenMarker({ pos, color }: { pos: THREE.Vector3; color: string }) {
+  const inner = useRef<THREE.Group>(null)
+  const world = useRef(new THREE.Vector3())
+  const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), pos.clone().normalize())
+  useFrame(({ camera }) => {
+    const g = inner.current
+    if (!g) return
+    g.getWorldPosition(world.current)
+    g.scale.setScalar(camera.position.distanceTo(world.current) * 0.04)
+  })
+  return (
+    <group position={pos} quaternion={quat}>
+      <group ref={inner}>
+        <mesh position={[0, 0.5, 0]} raycast={() => null}>
+          <cylinderGeometry args={[0.03, 0.03, 1, 8]} />
+          <meshBasicMaterial color={color} />
+        </mesh>
+        <mesh position={[0, 1.1, 0]} raycast={() => null}>
+          <sphereGeometry args={[0.17, 16, 16]} />
+          <meshBasicMaterial color={color} />
+        </mesh>
+      </group>
+    </group>
+  )
 }
 
 interface Props {
@@ -21,9 +49,10 @@ interface Props {
   targetRotY: number | null
   onFocus: () => void
   onPick: (lat: number, lon: number) => void
+  beam?: { tx: { lat: number; lon: number } | null; rx: { lat: number; lon: number } | null; clear: boolean | null } | null
 }
 
-export function Planet({ body, focused, anyFocused, pick, heat, bump, targetRotY, onFocus, onPick }: Props) {
+export function Planet({ body, focused, anyFocused, pick, heat, bump, targetRotY, onFocus, onPick, beam }: Props) {
   const group = useRef<THREE.Group>(null)
   const [map, setMap] = useState<THREE.Texture | null>(null)
   const [hovered, setHovered] = useState(false)
@@ -55,11 +84,17 @@ export function Planet({ body, focused, anyFocused, pick, heat, bump, targetRotY
       onFocus()
       return
     }
-    if (!e.uv) return
-    onPick(e.uv.y * 180 - 90, e.uv.x * 360 - 180)
+    // Tıklanan noktanın yönünden kesin enlem/boylam (UV enterpolasyonundan daha hassas)
+    const v = e.object.worldToLocal(e.point.clone()).normalize()
+    const lat = (Math.asin(Math.max(-1, Math.min(1, v.y))) * 180) / Math.PI
+    let lon = (Math.atan2(v.z, -v.x) * 180) / Math.PI - 180
+    if (lon < -180) lon += 360
+    onPick(lat, lon)
   }
 
-  const markerPos = pick ? latLonToVec(pick.lat, pick.lon, r) : null
+  const markerPos = pick && !beam ? latLonToVec(pick.lat, pick.lon, r) : null
+  const txPos = beam?.tx ? latLonToVec(beam.tx.lat, beam.tx.lon, r) : null
+  const rxPos = beam?.rx ? latLonToVec(beam.rx.lat, beam.rx.lon, r) : null
 
   return (
     <group position={body.position}>
@@ -91,17 +126,15 @@ export function Planet({ body, focused, anyFocused, pick, heat, bump, targetRotY
           </mesh>
         )}
 
-        {markerPos && (
-          <group position={markerPos} quaternion={new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), markerPos.clone().normalize())}>
-            <mesh position={[0, r * 0.06, 0]} raycast={() => null}>
-              <cylinderGeometry args={[r * 0.004, r * 0.004, r * 0.12, 8]} />
-              <meshBasicMaterial color="#00e5ff" />
-            </mesh>
-            <mesh position={[0, r * 0.13, 0]} raycast={() => null}>
-              <sphereGeometry args={[r * 0.02, 16, 16]} />
-              <meshBasicMaterial color="#00e5ff" />
-            </mesh>
-          </group>
+        {markerPos && <ScreenMarker pos={markerPos} color="#00e5ff" />}
+        {txPos && <ScreenMarker pos={txPos} color="#ffcc4d" />}
+        {rxPos && <ScreenMarker pos={rxPos} color="#00e5ff" />}
+        {txPos && rxPos && (
+          <Line
+            points={[txPos.clone().multiplyScalar(1.0006), rxPos.clone().multiplyScalar(1.0006)]}
+            color={beam?.clear ? '#3ddc84' : '#ff5252'}
+            lineWidth={3}
+          />
         )}
       </group>
 

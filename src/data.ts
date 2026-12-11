@@ -9,12 +9,15 @@ import type { BodyId } from './bodies'
 interface Meta {
   elev: { width: number; height: number }
   moonIllum: { size: number; pixelM: number; centerPix: number; radiusKm: number; minAbsLat: number }
+  moonPolarDem?: { size: number; pixelM: number; centerPix: number }
 }
 
 export interface NasaData {
   meta: Meta
   elev: Record<BodyId, Int16Array>
   illum: { s: Uint8Array; n: Uint8Array }
+  /** Ay kutupları için 240 m yükseklik haritası (LOLA LDEM_85x_40M), yoksa null */
+  polarDem: { s: Int16Array; n: Int16Array } | null
 }
 
 const DEG = Math.PI / 180
@@ -38,10 +41,20 @@ export function loadNasaData(): Promise<NasaData> {
       bin('/data/moon_illum_s.bin'),
       bin('/data/moon_illum_n.bin'),
     ])
+    let polarDem: NasaData['polarDem'] = null
+    if (meta.moonPolarDem) {
+      try {
+        const [ds, dn] = await Promise.all([bin('/data/moon_dem_s.bin'), bin('/data/moon_dem_n.bin')])
+        polarDem = { s: new Int16Array(ds), n: new Int16Array(dn) }
+      } catch (e) {
+        console.warn('Kutup yükseklik haritası yüklenemedi:', e)
+      }
+    }
     return {
       meta,
       elev: { moon: new Int16Array(moon), mars: new Int16Array(mars) },
       illum: { s: new Uint8Array(s), n: new Uint8Array(n) },
+      polarDem,
     }
   })()
   return cache
@@ -91,4 +104,32 @@ export function sampleIllumination(d: NasaData, lat: number, lon: number): numbe
   const l = Math.round(p.line), s = Math.round(p.samp)
   if (l < 0 || s < 0 || l >= N || s >= N) return null
   return d.illum[p.pole][l * N + s] / 250
+}
+
+/** Ay kutup yükseklik haritasından çift doğrusal örnekleme (metre), kapsama dışında null */
+export function samplePolarElevation(d: NasaData, lat: number, lon: number): number | null {
+  const m = d.meta.moonPolarDem
+  if (!m || !d.polarDem || Math.abs(lat) < d.meta.moonIllum.minAbsLat) return null
+  const south = lat < 0
+  const R = d.meta.moonIllum.radiusKm * 1000
+  const rho = (2 * R * Math.tan(Math.PI / 4 + ((south ? lat : -lat) * DEG) / 2)) / m.pixelM
+  const line = south ? m.centerPix - rho * Math.cos(lon * DEG) : m.centerPix + rho * Math.cos(lon * DEG)
+  const samp = m.centerPix + rho * Math.sin(lon * DEG)
+  const N = m.size
+  if (line < 0 || samp < 0 || line > N - 1 || samp > N - 1) return null
+  const grid = d.polarDem[south ? 's' : 'n']
+  const l0 = Math.floor(line), s0 = Math.floor(samp)
+  const l1 = Math.min(N - 1, l0 + 1), s1 = Math.min(N - 1, s0 + 1)
+  const tl = line - l0, ts = samp - s0
+  const v = (l: number, s: number) => grid[l * N + s]
+  return (v(l0, s0) * (1 - ts) + v(l0, s1) * ts) * (1 - tl) + (v(l1, s0) * (1 - ts) + v(l1, s1) * ts) * tl
+}
+
+/** En iyi mevcut yükseklik: Ay kutuplarında 240 m harita, diğer yerlerde küresel 4 piksel/derece */
+export function sampleTerrain(d: NasaData, body: BodyId, lat: number, lon: number): number {
+  if (body === 'moon') {
+    const p = samplePolarElevation(d, lat, lon)
+    if (p !== null) return p
+  }
+  return sampleElevation(d, body, lat, lon)
 }

@@ -9,6 +9,8 @@ import { PANEL_LABELS, type SimOptions } from './solar'
 import { colorScale, elevationTexture } from './textures'
 import { loadNasaData, sampleElevation, type NasaData } from './data'
 import { buildHeatMap } from './heatmap'
+import { angularDistance, DEFAULT_BEAM, lineOfSight, slerp, type BeamConfig, type BeamScenario, type Pt } from './beam'
+import { BeamPanel } from './BeamPanel'
 
 interface Pick {
   lat: number
@@ -49,6 +51,13 @@ export default function App() {
   const moonLabel = useRef<HTMLDivElement>(null)
   const marsLabel = useRef<HTMLDivElement>(null)
 
+  const [beamMode, setBeamMode] = useState(false)
+  const [beamPts, setBeamPts] = useState<Record<BodyId, { tx: Pt | null; rx: Pt | null }>>({
+    moon: { tx: null, rx: null },
+    mars: { tx: null, rx: null },
+  })
+  const [beamNext, setBeamNext] = useState<'tx' | 'rx'>('tx')
+  const [beamCfg, setBeamCfg] = useState<BeamConfig>(DEFAULT_BEAM)
   const [data, setData] = useState<NasaData | null>(null)
   const [dataError, setDataError] = useState(false)
 
@@ -99,26 +108,48 @@ export default function App() {
     c.setLookAt(x, y + b.sceneRadius * 0.4, z + b.sceneRadius * 3.4, x, y, z, true)
   }, [focus])
 
-  const goToPreset = (id: BodyId, p: Preset) => {
+  /** Gezegeni noktayı kameraya çevirecek şekilde döndürür ve kamerayı o noktaya uçurur */
+  const flyTo = (id: BodyId, lat: number, lon: number, distFactor = 3) => {
     const b = BODIES[id]
-    applyPick(id, { lat: p.lat, lon: p.lon, name: p.name, note: p.note }, p.heightM)
-    // Gezegeni, seçilen nokta kameraya bakacak şekilde döndür
-    const phi = ((p.lon + 180) / 360) * 2 * Math.PI
-    const px = -Math.cos(phi)
-    const pz = Math.sin(phi)
-    setRotTarget(-Math.atan2(px, pz))
-    const lat = (p.lat * Math.PI) / 180
-    const dist = b.sceneRadius * 3
+    const phi = ((lon + 180) / 360) * 2 * Math.PI
+    setRotTarget(-Math.atan2(-Math.cos(phi), Math.sin(phi)))
+    const la = (lat * Math.PI) / 180
+    const dist = b.sceneRadius * distFactor
     const [x, y, z] = b.position
-    controls.current?.setLookAt(x, y + Math.sin(lat) * dist, z + Math.cos(lat) * dist, x, y, z, true)
+    controls.current?.setLookAt(x, y + Math.sin(la) * dist, z + Math.cos(la) * dist, x, y, z, true)
   }
+
+  const goToPreset = (id: BodyId, p: Preset) => {
+    applyPick(id, { lat: p.lat, lon: p.lon, name: p.name, note: p.note }, p.heightM)
+    flyTo(id, p.lat, p.lon)
+  }
+
+  const setBeamPoint = (id: BodyId, which: 'tx' | 'rx', p: Pt) => {
+    setBeamPts((s) => ({ ...s, [id]: { ...s[id], [which]: p } }))
+    setBeamNext(which === 'tx' ? 'rx' : 'tx')
+  }
+
+  const runScenario = (id: BodyId, sc: BeamScenario) => {
+    setBeamPts((s) => ({ ...s, [id]: { tx: sc.tx, rx: sc.rx } }))
+    if (sc.cfg) setBeamCfg((c) => ({ ...c, ...sc.cfg }))
+    setBeamNext('rx')
+    const mid = slerp(sc.tx, sc.rx, 0.5)
+    const ang = angularDistance(sc.tx, sc.rx)
+    flyTo(id, mid.lat, mid.lon, 1 + Math.max(0.03, ang * 3))
+  }
+
+  const beamClear = useMemo(() => {
+    if (!focus || !data) return null
+    const { tx, rx } = beamPts[focus]
+    return tx && rx ? lineOfSight(data, focus, tx, rx, beamCfg).clear : null
+  }, [focus, data, beamPts, beamCfg])
 
   const focusedBody = focus ? BODIES[focus] : null
   const pick = focus ? picks[focus] : null
 
   return (
     <div className="app">
-      <Canvas camera={{ position: [0, 1.2, 9], fov: 45 }} dpr={[1, 2]} onCreated={(s) => { if (import.meta.env.DEV) (window as unknown as { __r3f: unknown }).__r3f = s }}>
+      <Canvas camera={{ position: [0, 1.2, 9], fov: 45, near: 0.0005, far: 500 }} gl={{ logarithmicDepthBuffer: true }} dpr={[1, 2]} onCreated={(s) => { if (import.meta.env.DEV) (window as unknown as { __r3f: unknown }).__r3f = s }}>
         <color attach="background" args={['#03040a']} />
         <ambientLight intensity={0.22} />
         <directionalLight position={[8, 3, 6]} intensity={3} />
@@ -138,14 +169,15 @@ export default function App() {
                 setRotTarget(null)
                 setFocus(id)
               }}
-              onPick={(lat, lon) => applyPick(id, { lat, lon })}
+              onPick={(lat, lon) => (beamMode ? setBeamPoint(id, beamNext, { lat, lon }) : applyPick(id, { lat, lon }))}
+              beam={beamMode && focus === id ? { ...beamPts[id], clear: beamClear } : null}
             />
           ))}
         </Suspense>
         <LabelTracker refs={{ moon: moonLabel, mars: marsLabel }} />
         <CameraControls
           ref={controls}
-          minDistance={focusedBody ? focusedBody.sceneRadius * 1.25 : 3}
+          minDistance={focusedBody ? focusedBody.sceneRadius * 1.004 : 3}
           maxDistance={20}
           smoothTime={0.6}
         />
@@ -165,6 +197,7 @@ export default function App() {
               onClick={() => {
                 setFocus(null)
                 setShowHeat(false)
+                setBeamMode(false)
               }}
             >
               ← Tüm gezegenler
@@ -183,6 +216,9 @@ export default function App() {
             </select>
             <button className={showHeat ? 'active' : ''} disabled={!data} onClick={() => setShowHeat((v) => !v)}>
               {showHeat ? 'Isı haritasını gizle' : 'Isı haritasını göster'}
+            </button>
+            <button className={beamMode ? 'active beam' : 'beam'} disabled={!data} onClick={() => setBeamMode((v) => !v)}>
+              ⚡ {beamMode ? 'Işınlamadan çık' : 'Enerji ışınlama'}
             </button>
           </div>
         )}
@@ -227,9 +263,30 @@ export default function App() {
           ? 'NASA verisi bulunamadı: tahmini model kullanılıyor (npm run data)'
           : 'Veri: NASA LRO LOLA/LROC · MGS MOLA · Viking MDIM2.1 (USGS)'}
       </div>
-      {focus && !pick && <div className="hint">Analiz için yüzeyde bir noktaya tıkla · sürükleyerek döndür · tekerlekle yakınlaş</div>}
+      {focus && beamMode && (
+        <div className="hint">
+          {beamNext === 'tx' ? 'Verici kulesinin yerine tıkla' : 'Alıcının yerine tıkla'} · tekerlekle yüzeye kadar yakınlaşabilirsin
+        </div>
+      )}
+      {focus && !beamMode && !pick && <div className="hint">Analiz için yüzeyde bir noktaya tıkla · sürükleyerek döndür · tekerlekle yakınlaş</div>}
 
-      {focusedBody && pick && focus && (
+      {focusedBody && focus && beamMode && (
+        <BeamPanel
+          body={focusedBody}
+          data={data}
+          tx={beamPts[focus].tx}
+          rx={beamPts[focus].rx}
+          next={beamNext}
+          setNext={setBeamNext}
+          cfg={beamCfg}
+          setCfg={setBeamCfg}
+          onPick={(lat, lon) => setBeamPoint(focus, beamNext, { lat, lon })}
+          onScenario={(sc) => runScenario(focus, sc)}
+          onClose={() => setBeamMode(false)}
+        />
+      )}
+
+      {focusedBody && pick && focus && !beamMode && (
         <AnalysisPanel
           body={focusedBody}
           pick={pick}

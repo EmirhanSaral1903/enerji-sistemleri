@@ -1,0 +1,120 @@
+import { useEffect, useRef } from 'react'
+import { polarPixel, polarToLatLon, type NasaData } from './data'
+import { colorScale } from './textures'
+
+export interface MapMarker {
+  lat: number
+  lon: number
+  color: string
+  label?: string
+}
+
+interface Props {
+  data: NasaData
+  center: { lat: number; lon: number }
+  markers: MapMarker[]
+  line?: { a: { lat: number; lon: number }; b: { lat: number; lon: number }; color: string } | null
+  /** Pencere boyutu, 240 m'lik kaynak piksel olarak */
+  winPx?: number
+  onPick: (lat: number, lon: number) => void
+  caption?: string
+}
+
+const SIZE = 300
+
+/** LRO kutup aydınlanma haritasından kesit. Tıklayınca o noktanın enlem/boylamını verir. */
+export function PolarMap({ data, center, markers, line, winPx = 500, onPick, caption }: Props) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const N = data.meta.moonIllum.size
+  const WIN = Math.max(60, Math.min(N, Math.round(winPx)))
+  const p = polarPixel(data, center.lat, center.lon)
+  const l0 = p ? Math.max(0, Math.min(N - WIN, Math.round(p.line - WIN / 2))) : 0
+  const s0 = p ? Math.max(0, Math.min(N - WIN, Math.round(p.samp - WIN / 2))) : 0
+
+  const toCanvas = (lat: number, lon: number) => {
+    const q = polarPixel(data, lat, lon)
+    if (!q || !p || q.pole !== p.pole) return null
+    return { x: ((q.samp - s0) / WIN) * SIZE, y: ((q.line - l0) / WIN) * SIZE }
+  }
+
+  const key = JSON.stringify([center, markers, line, WIN])
+  useEffect(() => {
+    const c = ref.current
+    if (!c || !p) return
+    const ctx = c.getContext('2d')!
+    const img = ctx.createImageData(SIZE, SIZE)
+    const grid = data.illum[p.pole]
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        const l = l0 + Math.floor((y / SIZE) * WIN)
+        const s = s0 + Math.floor((x / SIZE) * WIN)
+        const v = grid[l * N + s] / 250
+        const [r, g, b] = v === 0 ? [8, 10, 30] : colorScale(v)
+        const i = (y * SIZE + x) * 4
+        img.data[i] = r
+        img.data[i + 1] = g
+        img.data[i + 2] = b
+        img.data[i + 3] = 255
+      }
+    }
+    ctx.putImageData(img, 0, 0)
+
+    if (line) {
+      const a = toCanvas(line.a.lat, line.a.lon)
+      const b = toCanvas(line.b.lat, line.b.lon)
+      if (a && b) {
+        ctx.strokeStyle = line.color
+        ctx.lineWidth = 3
+        ctx.setLineDash([])
+        ctx.beginPath()
+        ctx.moveTo(a.x, a.y)
+        ctx.lineTo(b.x, b.y)
+        ctx.stroke()
+      }
+    }
+    for (const m of markers) {
+      const q = toCanvas(m.lat, m.lon)
+      if (!q) continue
+      ctx.strokeStyle = m.color
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(q.x, q.y, 7, 0, Math.PI * 2)
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        ctx.moveTo(q.x + dx * 9, q.y + dy * 9)
+        ctx.lineTo(q.x + dx * 14, q.y + dy * 14)
+      }
+      ctx.stroke()
+      if (m.label) {
+        ctx.font = 'bold 12px system-ui, sans-serif'
+        ctx.fillStyle = '#000a'
+        ctx.fillText(m.label, q.x + 11, q.y - 9)
+        ctx.fillStyle = m.color
+        ctx.fillText(m.label, q.x + 10, q.y - 10)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, key, l0, s0])
+
+  if (!p) return null
+  const km = (WIN * data.meta.moonIllum.pixelM) / 1000
+  return (
+    <div className="polar-map">
+      <canvas
+        ref={ref}
+        width={SIZE}
+        height={SIZE}
+        onClick={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect()
+          const x = ((e.clientX - rect.left) / rect.width) * WIN + s0
+          const y = ((e.clientY - rect.top) / rect.height) * WIN + l0
+          const ll = polarToLatLon(data, p.pole, y, x)
+          onPick(ll.lat, ll.lon)
+        }}
+      />
+      <div className="cap">
+        {p.pole === 's' ? 'Güney' : 'Kuzey'} kutbu, yaklaşık {Math.round(km)} × {Math.round(km)} km · Sarı = sürekli güneş, lacivert = kalıcı gölge
+        {caption ? ` · ${caption}` : ''}
+      </div>
+    </div>
+  )
+}

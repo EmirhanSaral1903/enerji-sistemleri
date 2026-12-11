@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Ham NASA/USGS verisini raw-data/ klasörüne indirir (~111 MB).
+# Ham NASA/USGS verisini raw-data/ klasörüne indirir (~341 MB).
 # Ardından: npm run data
 set -e
 mkdir -p raw-data
@@ -21,4 +21,10 @@ ILL=https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/extras
 for p in 85s 85n; do
   get "avgvisib_${p}_060m_201608.img" "$ILL/avgvisib_${p}_060m_201608.img"
   get "avgvisib_${p}_060m_201608.lbl" "$ILL/avgvisib_${p}_060m_201608.lbl"
+done
+
+DEM=https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/polar/img
+for p in 85s 85n; do
+  get "ldem_${p}_40m.img" "$DEM/ldem_${p}_40m.img"
+  get "ldem_${p}_40m.lbl" "$DEM/ldem_${p}_40m.lbl"
 done

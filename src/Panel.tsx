@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { BodyDef } from './bodies'
 import { calibrateHorizon, EARTH_ISTANBUL_KWH, PANEL_LABELS, simulate, sizeSystem, type PanelType, type SimOptions } from './solar'
-import { polarPixel, polarToLatLon, sampleElevation, sampleIllumination, type NasaData } from './data'
-import { colorScale } from './textures'
+import { sampleElevation, sampleIllumination, type NasaData } from './data'
+import { PolarMap } from './PolarMap'
 
 interface Props {
   body: BodyDef
@@ -147,7 +147,13 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
       {data && body.id === 'moon' && Math.abs(pick.lat) >= 85 && (
         <section>
           <h3>Kutup aydınlanma haritası</h3>
-          <PolarMap data={data} lat={pick.lat} lon={pick.lon} onPick={onPick} />
+          <PolarMap
+            data={data}
+            center={pick}
+            markers={[{ lat: pick.lat, lon: pick.lon, color: '#00e5ff' }]}
+            onPick={onPick}
+            caption="tıklayarak nokta seç"
+          />
         </section>
       )}
 
@@ -178,72 +184,3 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
   )
 }
 
-/** Seçilen noktanın çevresindeki ~120 km'lik LRO aydınlanma haritası. Tıklayınca o noktayı seçer. */
-function PolarMap({ data, lat, lon, onPick }: { data: NasaData; lat: number; lon: number; onPick: (lat: number, lon: number) => void }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  const SIZE = 300
-  const WIN = 500 // kaynak piksel (240 m) → yaklaşık 120 km
-  const p = polarPixel(data, lat, lon)
-  const N = data.meta.moonIllum.size
-  const half = WIN / 2
-  const l0 = p ? Math.max(0, Math.min(N - WIN, Math.round(p.line - half))) : 0
-  const s0 = p ? Math.max(0, Math.min(N - WIN, Math.round(p.samp - half))) : 0
-
-  useEffect(() => {
-    const c = ref.current
-    if (!c || !p) return
-    const ctx = c.getContext('2d')!
-    const img = ctx.createImageData(SIZE, SIZE)
-    const grid = data.illum[p.pole]
-    for (let y = 0; y < SIZE; y++) {
-      for (let x = 0; x < SIZE; x++) {
-        const l = l0 + Math.floor((y / SIZE) * WIN)
-        const s = s0 + Math.floor((x / SIZE) * WIN)
-        const v = grid[l * N + s] / 250
-        const [r, g, b] = v === 0 ? [8, 10, 30] : colorScale(v)
-        const i = (y * SIZE + x) * 4
-        img.data[i] = r
-        img.data[i + 1] = g
-        img.data[i + 2] = b
-        img.data[i + 3] = 255
-      }
-    }
-    ctx.putImageData(img, 0, 0)
-    const mx = ((p.samp - s0) / WIN) * SIZE
-    const my = ((p.line - l0) / WIN) * SIZE
-    ctx.strokeStyle = '#00e5ff'
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.arc(mx, my, 7, 0, Math.PI * 2)
-    ctx.moveTo(mx - 14, my)
-    ctx.lineTo(mx - 9, my)
-    ctx.moveTo(mx + 9, my)
-    ctx.lineTo(mx + 14, my)
-    ctx.moveTo(mx, my - 14)
-    ctx.lineTo(mx, my - 9)
-    ctx.moveTo(mx, my + 9)
-    ctx.lineTo(mx, my + 14)
-    ctx.stroke()
-  }, [data, p?.pole, p?.line, p?.samp, l0, s0, N])
-
-  if (!p) return null
-  return (
-    <div className="polar-map">
-      <canvas
-        ref={ref}
-        width={SIZE}
-        height={SIZE}
-        onClick={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect()
-          const x = ((e.clientX - rect.left) / rect.width) * WIN + s0
-          const y = ((e.clientY - rect.top) / rect.height) * WIN + l0
-          const ll = polarToLatLon(data, p.pole, y, x)
-          onPick(ll.lat, ll.lon)
-        }}
-      />
-      <div className="cap">
-        {p.pole === 's' ? 'Güney' : 'Kuzey'} kutbu, yaklaşık 120 × 120 km · Sarı = sürekli güneş, lacivert = kalıcı gölge · tıklayarak nokta seç
-      </div>
-    </div>
-  )
-}
