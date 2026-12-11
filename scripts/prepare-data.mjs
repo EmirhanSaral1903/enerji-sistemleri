@@ -8,7 +8,9 @@
 //                  Uint8 N×N, polar stereografik, 240 m hücre içindeki en yüksek değer, 0–250 = ortalama güneş görünürlüğü %0–100
 //                  ← LRO LOLA AVGVISIB_85S/85N_060M_201608 (Mazarico vd. 2011)
 //   moon_dem_s.bin / moon_dem_n.bin
-//                  Int16 N×N, polar stereografik 240 m, metre  ← LRO LOLA LDEM_85S/85N_40M
+//                  Int16 N×N, polar stereografik 240 m, metre (blok ortalaması)  ← LRO LOLA LDEM_85S/85N_40M
+//   moon_demmax_s.bin / moon_demmax_n.bin
+//                  aynı ızgara, hücredeki en yüksek 40 m piksel (gözlemci yüksekliği için)
 //   meta.json      boyutlar ve projeksiyon parametreleri
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -94,19 +96,28 @@ for (const pole of ['s', 'n']) {
   const buf = readFileSync(join(rawDir, `ldem_85${pole}_40m.img`))
   if (buf.length !== DSRC * DSRC * 2) throw new Error('LDEM boyutu beklenmedik')
   const out = new Int16Array(DN * DN)
+  // Hücredeki en yüksek 40 m piksel: gözlemci (panel/kule) hücrenin en iyi noktasına kurulur
+  const outMax = new Int16Array(DN * DN)
   let min = Infinity, max = -Infinity
   for (let r = 0; r < DN; r++) {
     for (let c = 0; c < DN; c++) {
       let sum = 0
+      let top = -Infinity
       for (let dr = 0; dr < DBLOCK; dr++)
-        for (let dc = 0; dc < DBLOCK; dc++) sum += buf.readInt16LE(((r * DBLOCK + dr) * DSRC + c * DBLOCK + dc) * 2)
+        for (let dc = 0; dc < DBLOCK; dc++) {
+          const v = buf.readInt16LE(((r * DBLOCK + dr) * DSRC + c * DBLOCK + dc) * 2)
+          sum += v
+          if (v > top) top = v
+        }
       const m = Math.round((sum / (DBLOCK * DBLOCK)) * 0.5)
       out[r * DN + c] = m
+      outMax[r * DN + c] = Math.round(top * 0.5)
       if (m < min) min = m
       if (m > max) max = m
     }
   }
   writeFileSync(join(outDir, `moon_dem_${pole}.bin`), Buffer.from(out.buffer))
+  writeFileSync(join(outDir, `moon_demmax_${pole}.bin`), Buffer.from(outMax.buffer))
   console.log(`Ay ${pole === 's' ? 'güney' : 'kuzey'} kutbu yüksekliği (240 m): ${min} … ${max} m`)
 }
 

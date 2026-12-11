@@ -1,24 +1,49 @@
 # Ay & Mars Enerji Atlası
 
+**Canlı demo:** https://emirhansaral1903.github.io/enerji-sistemleri/
+
 Ay ve Mars'ta güneş enerjisi santrali kurmak için en verimli bölgeleri gösteren 3D etkileşimli bir araç.
 Gezegene tıkla, yakınlaş, bir bölge seç: yıllık güneş potansiyeli, gece süresi, gereken panel alanı,
-depolama ve nükleer alternatifle kütle karşılaştırması hesaplanır.
+depolama ve nükleer alternatifle kütle karşılaştırması hesaplanır. Güneş görmeyen bölgeler için
+kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir.
 
 ## Özellikler
 
-- React Three Fiber ile 3D Ay ve Mars, tıklayınca yakınlaşma ve yüzeyde nokta seçimi
-- Hazır bölgeler: Shackleton / connecting ridge, Apollo 11, Peary, Jezero, Gale, Olympus Mons, Hellas…
+- React Three Fiber ile 3D Ay ve Mars, tıklayınca yakınlaşma ve yüzeye kadar inebilen kamera
+- Hazır bölgeler: connecting ridge, Shackleton, Apollo 11, Peary, Jezero, Gale, Olympus Mons, Hellas…
 - Güneş modeli
-  - **Ay:** atmosfersiz, 1361 W/m², 29,5 günlük gün; kutuplarda LRO'nun ölçtüğü güneş görünürlüğüne kalibre edilir
+  - **Ay:** atmosfersiz, 1361 W/m², 29,5 günlük gün, 1,54° eksen eğikliği
   - **Mars:** eliptik yörünge, mevsimler (Ls), toz optik derinliği τ; τ, MOLA rakımına göre ölçeklenir
-- Panel tipleri: sabit yatay, dikey takipli, iki eksenli takip
+- **Ay kutuplarında gerçek ufuk profili**
+  - LRO LOLA yükseklik haritasından her nokta için 720 yönde (0,5°) arazi ufku hesaplanır, gezegen eğriliği dahil
+  - Güneşin hem yüksekliği hem yönü (azimut) simüle edilir; diskin kısmen görünmesi hesaba katılır
+  - Panel / kule yüksekliği ayarlanabilir: örneğin connecting ridge'de 2 m'de %86 güneş ve 8 günlük en uzun
+    gece, 30 m'lik kulede %96 güneş ve 40 saatlik en uzun gece
+  - Ufuk silueti ve güneşin gökyüzündeki izini gösteren grafik
+- Panel tipleri: sabit yatay, dikey takipli, iki eksenli takip (kutupta otomatik olarak dikey panel seçilir)
 - İki boyutlu ısı haritası (Mars: enlem + rakım, Ay: enlem + kutup ölçümleri)
-- Ay kutupları için tıklanabilir LRO aydınlanma haritası
 - Görev tasarımı: sürekli güç ihtiyacına göre panel alanı, Li-ion / rejeneratif yakıt hücresi kütlesi, 40 kWe fisyon karşılaştırması
 - **Enerji ışınlama modu:** güneş alan bir noktaya verici kule, gölgedeki bir noktaya alıcı yerleştir
-  - Gezegen eğriliği dahil, NASA yükseklik verisiyle görüş hattı ve arazi profili (Ay kutuplarında 240 m çözünürlük)
+  - Gezegen eğriliği dahil, NASA yükseklik verisiyle görüş hattı ve arazi profili
   - Lazer (1070 nm) ve mikrodalga (5,8 GHz) için verim zinciri: ışın genişlemesi, yönlendirme titreşimi, Mars tozu
-  - Hazır senaryolar: Shackleton kenarı → kalıcı gölgedeki krater tabanı, Gale krateri, Utopia düzlüğünde ufuk sınırı
+  - **Kapsama haritası:** kulenin görebildiği tüm alan ve kalıcı gölgedeki bölgelerin ne kadarına ulaşılabildiği
+  - Hazır senaryolar: Shackleton kenarı → krater tabanı, Gale krateri, Utopia düzlüğünde ufuk sınırı
+
+## Doğrulama
+
+Ufuk modeli, LRO'nun 18,6 yıllık ölçüme dayalı kutup aydınlanma haritasıyla (Mazarico vd. 2011) karşılaştırıldı.
+100 rastgele kutup noktasında (|enlem| 85,5°–89,8°) hesaplanan güneş görme oranı ile ölçüm arasındaki ortalama
+mutlak fark **2,3 puan**, sistematik sapma **+1,0 puan**. Bilinen zirvelerde:
+
+| Nokta | Model (2 m) | LRO |
+|---|---|---|
+| Connecting ridge | %86 | %88 |
+| Shackleton kenarı | %78 | %80 |
+| Peary kenarı (kuzey) | %84 | %90 |
+
+Kutupta güneş ufkun 1–2° üstünde döndüğü için sonuç gözlemci yüksekliğine çok duyarlıdır (birkaç metre, 10 puandan
+fazla fark yaratabilir). Gözlemci yüksekliği olarak 240 m hücrenin ortalaması ile hücredeki en yüksek 40 m pikselin
+ortası kullanılır.
 
 ## Çalıştırma
 
@@ -27,7 +52,7 @@ npm install
 npm run dev
 ```
 
-Uygulamanın kullandığı hazırlanmış veri (`public/data`, `public/textures`) depoda bulunur.
+Uygulamanın kullandığı hazırlanmış veri (`public/data`, `public/textures`, ~23 MB) depoda bulunur.
 Ham veriden yeniden üretmek için:
 
 ```sh
@@ -35,22 +60,40 @@ npm run data:download   # ~341 MB, raw-data/ klasörüne
 npm run data            # raw-data/ → public/data
 ```
 
+## Yayınlama
+
+`main` dalına her push'ta [GitHub Actions](.github/workflows/deploy.yml) projeyi derleyip GitHub Pages'e yayınlar.
+Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite.config.ts) içindeki `base` ayarından gelir.
+
 ## Veri kaynakları (kamu malı)
 
 | Veri | Kaynak |
 |---|---|
 | Ay renk haritası | [NASA SVS CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), LRO LROC |
 | Ay yükseklik (`ldem_4`) | NASA SVS CGI Moon Kit, LRO LOLA |
-| Ay kutup yükseklik (240 m) | [LRO LOLA LDEM_85S/85N_40M](https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/polar/img/) |
+| Ay kutup yükseklik (40 m → 240 m) | [LRO LOLA LDEM_85S/85N_40M](https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/polar/img/) |
 | Ay kutup güneş görünürlüğü | [LRO LOLA AVGVISIB_85S/85N_060M](https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/extras/illumination/img/) (Mazarico vd. 2011) |
 | Mars yükseklik | [MGS MOLA MEGDR](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html) |
 | Mars renk haritası | [Viking MDIM2.1 renkli mozaik](https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m) (NASA/JPL/USGS) |
 
+## Proje yapısı
+
+| Dosya | İçerik |
+|---|---|
+| `src/solar.ts` | Güneş modeli, simülasyon, görev boyutlandırma |
+| `src/horizon.ts` | Kutup ufuk profili ve kapsama (görüş alanı) hesabı |
+| `src/beam.ts` | Görüş hattı ve lazer / mikrodalga verim zinciri |
+| `src/data.ts` | NASA verisini yükleme, yükseklik ve aydınlanma örnekleme |
+| `src/heatmap.ts` | Isı haritası |
+| `scripts/prepare-data.mjs` | Ham PDS/SVS dosyalarını web'e uygun ikili dosyalara çevirir |
+
 ## Bilinen sınırlar
 
-- Ay kutuplarında ufuk tüm yönlerde aynı açıda kabul edilir. Ortalama enerji doğrudur, ancak "en uzun karanlık"
-  ve depolama ihtiyacı üst sınır olarak çıkar.
+- Gerçek ufuk profili yalnızca Ay kutuplarında (|enlem| ≥ 85°) kullanılır. Diğer bölgelerde arazi gölgesi
+  hesaba katılmaz; bu enlemlerde güneş yüksekten geçtiği için etkisi küçüktür.
+- Kutup yükseklik haritası kutuptan ~150 km uzağa kadar uzanır; bazı yönlerde daha uzaktaki arazi ufka dahil edilemez
+  (panel bu oranı gösterir).
 - Mars'ta toz optik derinliği şimdilik kullanıcı tarafından ayarlanır (bölgesel iklim verisi yok).
-- Kutuplar dışında arazi gölgesi hesaba katılmaz.
 - Işınlama modunda görüş hattı, Ay kutupları dışında küresel yükseklik haritasıyla (Ay'da ~7,6 km, Mars'ta ~15 km
-  piksel) hesaplanır; bu çözünürlükte küçük tepe ve krater kenarları görünmez.
+  piksel) hesaplanır; bu çözünürlükte küçük tepe ve krater kenarları görünmez. Kapsama haritası yalnızca Ay
+  kutuplarında çalışır.

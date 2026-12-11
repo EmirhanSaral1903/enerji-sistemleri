@@ -211,8 +211,8 @@ export const BEAM_SCENARIOS: Record<BodyId, BeamScenario[]> = {
       rx: { lat: -89.67, lon: 129.78 },
     },
     {
-      name: 'Connecting ridge → Shackleton tabanı',
-      note: 'Güney kutbunun en aydınlık sırtından krater tabanına, daha uzun bir hat.',
+      name: 'Connecting ridge → Shackleton tabanı (engelli)',
+      note: 'Sırt kraterin dışında kalıyor: kraterin kendi kenarı ışını keser, kule 300 m olsa bile. Verici bu yüzden kraterin kenarına kurulmalı.',
       tx: { lat: -89.47, lon: -138.04 },
       rx: { lat: -89.67, lon: 129.78 },
     },

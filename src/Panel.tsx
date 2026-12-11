@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import type { BodyDef } from './bodies'
-import { calibrateHorizon, EARTH_ISTANBUL_KWH, PANEL_LABELS, simulate, sizeSystem, type PanelType, type SimOptions } from './solar'
+import { calibrateHorizon, EARTH_ISTANBUL_KWH, moonSunTrack, PANEL_LABELS, simulate, sizeSystem, type PanelType, type SimOptions } from './solar'
 import { sampleElevation, sampleIllumination, type NasaData } from './data'
 import { PolarMap } from './PolarMap'
+import { computeHorizon, type HorizonProfile } from './horizon'
 
 interface Props {
   body: BodyDef
@@ -28,11 +29,20 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
   const [loadKW, setLoadKW] = useState(10)
   const elevation = data ? sampleElevation(data, body.id, pick.lat, pick.lon) : null
   const measuredVis = data && body.id === 'moon' ? sampleIllumination(data, pick.lat, pick.lon) : null
-  const horizonDeg = useMemo(
-    () => (measuredVis !== null ? calibrateHorizon(pick.lat, measuredVis) : null),
-    [measuredVis, pick.lat],
+  // Ay kutupları: NASA arazisinden gerçek ufuk profili (yoksa LRO ölçümüne kalibre edilen tek açı)
+  const mastM = Math.max(2, opts.heightM)
+  const horizon = useMemo(
+    () => (data?.polarDem && body.id === 'moon' ? computeHorizon(data, pick.lat, pick.lon, mastM) : null),
+    [data, body.id, pick.lat, pick.lon, mastM],
   )
-  const simOpts = useMemo(() => ({ ...opts, horizonDeg }), [opts, horizonDeg])
+  const horizonDeg = useMemo(
+    () => (!horizon && measuredVis !== null ? calibrateHorizon(pick.lat, measuredVis) : null),
+    [horizon, measuredVis, pick.lat],
+  )
+  const simOpts = useMemo(
+    () => (horizon ? { ...opts, horizonDeg: null, horizonProfile: horizon, years: 3 } : { ...opts, horizonDeg }),
+    [opts, horizon, horizonDeg],
+  )
   const res = useMemo(() => simulate(body.id, pick.lat, simOpts), [body.id, pick.lat, simOpts])
   const size = useMemo(() => sizeSystem(loadKW, res), [loadKW, res])
   const seasonMax = Math.max(...res.seasonal, 1)
@@ -63,13 +73,39 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
             ))}
           </select>
         </label>
+        {Math.abs(pick.lat) >= 75 && opts.panel === 'yatay' && (
+          <p className="warn">
+            Kutup bölgesinde güneş ufkun birkaç derece üstüne çıkar; yatay panel neredeyse hiç üretmez. Dikey panel seç.
+          </p>
+        )}
         {elevation !== null && (
           <div className="muted" style={{ marginBottom: 10 }}>
             {isMars ? 'MOLA' : 'LOLA'} rakımı: <b>{fmt(elevation)} m</b>
             <span className="data-badge">NASA verisi</span>
           </div>
         )}
-        {measuredVis !== null ? (
+        {horizon ? (
+          <>
+            <label title="Panel ya da kule ne kadar yüksekse çevredeki tepeler o kadar az gölge yapar.">
+              Panel / kule yüksekliği (zeminden): <b>{fmt(mastM)} m</b>
+              <input type="range" min={2} max={200} step={1} value={mastM} onChange={(e) => setOpts({ ...opts, heightM: +e.target.value })} />
+            </label>
+            <div className="muted" style={{ marginBottom: 12 }}>
+              Arazi ufkundan hesaplanan güneş görme oranı: <b>%{fmt(res.visibleFraction * 100)}</b>
+              <span className="data-badge">LOLA arazi</span>
+              {measuredVis !== null && (
+                <>
+                  <br />
+                  LRO ölçümü (zemin seviyesi): <b>%{fmt(measuredVis * 100)}</b>
+                  <span className="data-badge">LRO LOLA</span>
+                  {mastM > 5 && res.visibleFraction - measuredVis > 0.02 && (
+                    <> · kule sayesinde yaklaşık <b>+{fmt((res.visibleFraction - measuredVis) * 100)} puan</b></>
+                  )}
+                </>
+              )}
+            </div>
+          </>
+        ) : measuredVis !== null ? (
           <div className="muted" style={{ marginBottom: 12 }}>
             LRO ölçümü: bu noktada Güneş zamanın <b>%{fmt(measuredVis * 100)}</b>'inde görünüyor
             <span className="data-badge">LRO LOLA</span>
@@ -114,13 +150,13 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
           <div className="stat"><span>{fmt(res.dailyKWh, 1)}</span><small>kWh/m²/gün (panele düşen)</small></div>
           <div className="stat"><span>{fmt(res.meanElectric, 0)}</span><small>W/m² ortalama elektrik</small></div>
           <div className="stat"><span>%{fmt(res.sunFraction * 100)}</span><small>güneş alan süre</small></div>
-          <div className="stat"><span>{fmtDuration(res.longestDarkH)}</span><small>en uzun karanlık{measuredVis !== null && measuredVis > 0.002 ? ' (üst sınır*)' : ''}</small></div>
+          <div className="stat"><span>{fmtDuration(res.longestDarkH)}</span><small>en uzun karanlık{!horizon && measuredVis !== null && measuredVis > 0.002 ? ' (üst sınır*)' : ''}</small></div>
         </div>
         <p className="muted">
           Dünya kıyası: İstanbul'daki yatay bir çatının (≈{fmt(EARTH_ISTANBUL_KWH, 1)} kWh/m²/gün) <b>{fmt(earthRatio, 2)} katı</b>.
           {res.horizonDipDeg > 0 && <> Zirve etkisiyle ufuk {fmt(res.horizonDipDeg, 2)}° aşağıda.</>}
         </p>
-        {measuredVis !== null && measuredVis > 0.002 && (
+        {!horizon && measuredVis !== null && measuredVis > 0.002 && (
           <p className="muted">
             * LRO verisi yalnızca ortalama görünürlüğü veriyor. Model ufku her yönde aynı açıda kabul ettiği için karanlığı tek
             bir uzun döneme topluyor. Gerçek ufuk yöne göre değiştiğinden karanlık genelde birkaç günlük parçalara bölünür, bu
@@ -143,6 +179,20 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
           </p>
         )}
       </section>
+
+      {horizon && (
+        <section>
+          <h3>Ufuk profili</h3>
+          <HorizonChart horizon={horizon} lat={pick.lat} />
+          <p className="muted">
+            Gri alan, LOLA yükseklik verisinden hesaplanan arazi siluetidir. Sarı noktalar güneşin üç yıl boyunca gökyüzündeki
+            izidir; arazinin arkasında kalan konumlar soluk gösterilir. Güneş kutupta ufkun hemen üstünde döner, bu yüzden
+            birkaç metrelik kule bile sonucu belirgin şekilde değiştirir.
+            {horizon.truncatedFraction > 0.2 &&
+              ` Yönlerin %${fmt(horizon.truncatedFraction * 100)}'inde harita kenarına ulaşıldı; o yönlerde daha uzaktaki arazi hesaba katılmadı.`}
+          </p>
+        </section>
+      )}
 
       {data && body.id === 'moon' && Math.abs(pick.lat) >= 85 && (
         <section>
@@ -184,3 +234,56 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
   )
 }
 
+
+function HorizonChart({ horizon, lat }: { horizon: HorizonProfile; lat: number }) {
+  const track = useMemo(() => moonSunTrack(lat, 1800), [lat])
+  const W = 340
+  const H = 150
+  const pad = { l: 30, r: 6, t: 8, b: 20 }
+  const n = horizon.angles.length
+  let maxA = 1
+  let minA = -1
+  for (let i = 0; i < n; i++) {
+    maxA = Math.max(maxA, horizon.angles[i])
+    minA = Math.min(minA, horizon.angles[i])
+  }
+  for (const p of track) {
+    maxA = Math.max(maxA, p.el)
+    minA = Math.min(minA, p.el)
+  }
+  maxA = Math.ceil(maxA + 0.3)
+  minA = Math.floor(minA - 0.3)
+  const x = (az: number) => pad.l + (az / 360) * (W - pad.l - pad.r)
+  const y = (a: number) => pad.t + ((maxA - a) / (maxA - minA)) * (H - pad.t - pad.b)
+  let path = `M${x(0)},${y(minA)}`
+  for (let i = 0; i <= n; i++) path += ` L${x((i / n) * 360)},${y(horizon.angles[i % n])}`
+  path += ` L${x(360)},${y(minA)} Z`
+  const hAt = (az: number) => {
+    const f = (az / 360) * n
+    const i = Math.floor(f) % n
+    const j = (i + 1) % n
+    return horizon.angles[i] + (horizon.angles[j] - horizon.angles[i]) * (f - Math.floor(f))
+  }
+  const ticks: number[] = []
+  const stepT = maxA - minA > 8 ? 2 : 1
+  for (let a = Math.ceil(minA); a <= maxA; a += stepT) ticks.push(a)
+
+  return (
+    <svg className="profile" viewBox={`0 0 ${W} ${H}`} width="100%">
+      {ticks.map((t) => (
+        <g key={t}>
+          <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke={t === 0 ? '#2f3657' : '#1a1f33'} />
+          <text x={pad.l - 4} y={y(t) + 3} fontSize="9" textAnchor="end" fill="#6d7490">{t}°</text>
+        </g>
+      ))}
+      {track.map((p, i) => {
+        const vis = p.el > hAt(p.az)
+        return <circle key={i} cx={x(p.az)} cy={y(p.el)} r={1.1} fill={vis ? '#ffcc4d' : '#7a5a20'} opacity={vis ? 0.9 : 0.35} />
+      })}
+      <path d={path} fill="#3a3f55" fillOpacity={0.92} stroke="#8c93a8" strokeWidth={1} />
+      {[['K', 0], ['D', 90], ['G', 180], ['B', 270], ['K', 360]].map(([l, a]) => (
+        <text key={`${l}${a}`} x={x(a as number)} y={H - 6} fontSize="9" textAnchor="middle" fill="#8c93a8">{l}</text>
+      ))}
+    </svg>
+  )
+}

@@ -91,8 +91,16 @@ export default function App() {
     if (id === 'mars') {
       const h = data ? Math.round(sampleElevation(data, 'mars', p.lat, p.lon)) : fallbackHeight
       if (h !== undefined) setOptsState((s) => ({ ...s, mars: { ...s.mars, heightM: h } }))
-    } else if (fallbackHeight !== undefined) {
-      setOptsState((s) => ({ ...s, moon: { ...s.moon, heightM: fallbackHeight } }))
+    } else {
+      // Kutupta güneş ufkun hemen üstünde döner: yatay panel neredeyse hiç üretmez, dikey panele geç
+      setOptsState((s) => ({
+        ...s,
+        moon: {
+          ...s.moon,
+          heightM: fallbackHeight ?? s.moon.heightM,
+          panel: Math.abs(p.lat) >= 80 && s.moon.panel === 'yatay' ? 'dikey' : s.moon.panel,
+        },
+      }))
     }
   }
 

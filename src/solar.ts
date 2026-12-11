@@ -1,5 +1,6 @@
 import type { BodyId } from './bodies'
 import { BODIES } from './bodies'
+import { horizonAt, type HorizonProfile } from './horizon'
 
 /**
  * Basitleştirilmiş güneş enerjisi modeli.
@@ -30,6 +31,10 @@ export interface SimOptions {
   efficiency: number
   /** Ölçülmüş veriden kalibre edilen eşdeğer ufuk açısı (derece). Verilirse zirve yüksekliği yerine kullanılır. */
   horizonDeg?: number | null
+  /** Arazi verisinden hesaplanmış 360° ufuk profili (Ay kutupları). Verilirse diğer ufuk ayarlarının yerine geçer. */
+  horizonProfile?: HorizonProfile | null
+  /** Ay için simülasyon süresi (yıl). Uzun süre, güneş yönü ile mevsimin daha iyi karışmasını sağlar. */
+  years?: number
 }
 
 export interface SimResult {
@@ -40,11 +45,14 @@ export interface SimResult {
   longestDarkH: number // saat
   seasonal: number[] // 12 dilim, ortalama W/m²
   horizonDipDeg: number
+  /** Güneş diskinin herhangi bir kısmının göründüğü zaman oranı (LRO tanımıyla aynı) */
+  visibleFraction: number
 }
 
 const DEG = Math.PI / 180
 const SOLAR_CONST = 1361
 const DARK_THRESHOLD = 1 // W/m²'nin altı "karanlık" sayılır
+const SUN_DIAM = 0.533 * DEG // Güneş diskinin açısal çapı (Ay'dan)
 
 interface SunState {
   decl: number
@@ -122,12 +130,14 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
   const dip = horizonDip(body, opts.heightM)
   const horizon = opts.horizonDeg != null ? opts.horizonDeg * DEG : -dip
   const sunFn = body === 'moon' ? moonSun : marsSun
-  const totalH = body === 'moon' ? MOON.totalH : MARS.yearSols * MARS.solH
+  const profile = body === 'moon' ? opts.horizonProfile ?? null : null
+  const totalH = body === 'moon' ? MOON.totalH * (opts.years ?? 1) : MARS.yearSols * MARS.solH
   const tauAlt = body === 'mars' ? opts.tau * Math.exp(-opts.heightM / MARS.scaleHeightM) : 0
 
   let sum = 0
   let n = 0
   let lit = 0
+  let visible = 0
   let dark = 0
   let longestDark = 0
   const seasonSum = new Array(12).fill(0)
@@ -138,8 +148,21 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
     const sinE = sinLat * Math.sin(s.decl) + cosLat * Math.cos(s.decl) * Math.cos(s.hourAngle)
     const elev = Math.asin(Math.max(-1, Math.min(1, sinE)))
 
+    // Ufuk: ya arazi profili (güneşin yönüne göre) ya da her yönde aynı açı
+    let visFrac: number
+    if (profile) {
+      const az = Math.atan2(
+        -Math.sin(s.hourAngle) * Math.cos(s.decl),
+        Math.sin(s.decl) * cosLat - Math.cos(s.decl) * Math.cos(s.hourAngle) * sinLat,
+      )
+      visFrac = Math.max(0, Math.min(1, (elev - horizonAt(profile, az)) / SUN_DIAM + 0.5))
+    } else {
+      visFrac = elev > horizon ? 1 : 0
+    }
+    if (visFrac > 0) visible++
+
     let incident = 0
-    if (elev > horizon) {
+    if (visFrac > 0) {
       let direct = s.flux
       let diffuseH = 0
       if (body === 'mars') {
@@ -155,6 +178,7 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
       if (opts.panel === 'yatay') incident = direct * Math.max(0, sinE) + diffuseH
       else if (opts.panel === 'dikey') incident = direct * Math.cos(elev) + diffuseH * 0.5
       else incident = direct + diffuseH * 0.8
+      incident *= visFrac
     }
 
     sum += incident
@@ -178,7 +202,8 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
     sunFraction: lit / n,
     longestDarkH: longestDark,
     seasonal: seasonSum.map((v, i) => (seasonN[i] ? v / seasonN[i] : 0)),
-    horizonDipDeg: -horizon / DEG,
+    horizonDipDeg: profile ? 0 : -horizon / DEG,
+    visibleFraction: visible / n,
   }
 }
 
@@ -198,6 +223,25 @@ export function calibrateHorizon(latDeg: number, visibility: number): number {
     else hi = mid
   }
   return (lo + hi) / 2
+}
+
+/** Ufuk grafiği için güneşin gökyüzündeki izi: (azimut°, yükseklik°) noktaları */
+export function moonSunTrack(latDeg: number, points = 1500): { az: number; el: number }[] {
+  const lat = latDeg * DEG
+  const out: { az: number; el: number }[] = []
+  const totalH = MOON.totalH * 3
+  for (let i = 0; i < points; i++) {
+    const s = moonSun((i / points) * totalH + 7.3)
+    const sinE = Math.sin(lat) * Math.sin(s.decl) + Math.cos(lat) * Math.cos(s.decl) * Math.cos(s.hourAngle)
+    const el = Math.asin(sinE) / DEG
+    let az = Math.atan2(
+      -Math.sin(s.hourAngle) * Math.cos(s.decl),
+      Math.sin(s.decl) * Math.cos(lat) - Math.cos(s.decl) * Math.cos(s.hourAngle) * Math.sin(lat),
+    ) / DEG
+    if (az < 0) az += 360
+    out.push({ az, el })
+  }
+  return out
 }
 
 export const EARTH_ISTANBUL_KWH = 4.1 // kWh/m²/gün, yatay yüzey (yaklaşık)

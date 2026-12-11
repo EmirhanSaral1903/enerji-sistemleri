@@ -140,7 +140,7 @@ export function loadPlanetTexture(body: BodyId, onReady: (t: THREE.Texture) => v
     onReady(tex)
   }
   new THREE.TextureLoader().load(
-    `/textures/${body}.jpg`,
+    `${import.meta.env.BASE_URL}textures/${body}.jpg`,
     (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace
       tex.anisotropy = 8

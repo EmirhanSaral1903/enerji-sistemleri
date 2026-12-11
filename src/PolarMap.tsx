@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { polarPixel, polarToLatLon, type NasaData } from './data'
 import { colorScale } from './textures'
+import type { Viewshed } from './horizon'
 
 export interface MapMarker {
   lat: number
@@ -18,12 +19,14 @@ interface Props {
   winPx?: number
   onPick: (lat: number, lon: number) => void
   caption?: string
+  /** Vericiden görünür alan katmanı (yeşil) */
+  overlay?: Viewshed | null
 }
 
 const SIZE = 300
 
 /** LRO kutup aydınlanma haritasından kesit. Tıklayınca o noktanın enlem/boylamını verir. */
-export function PolarMap({ data, center, markers, line, winPx = 500, onPick, caption }: Props) {
+export function PolarMap({ data, center, markers, line, winPx = 500, onPick, caption, overlay }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const N = data.meta.moonIllum.size
   const WIN = Math.max(60, Math.min(N, Math.round(winPx)))
@@ -37,7 +40,7 @@ export function PolarMap({ data, center, markers, line, winPx = 500, onPick, cap
     return { x: ((q.samp - s0) / WIN) * SIZE, y: ((q.line - l0) / WIN) * SIZE }
   }
 
-  const key = JSON.stringify([center, markers, line, WIN])
+  const key = JSON.stringify([center, markers, line, WIN, overlay ? [overlay.l0, overlay.s0, overlay.size, overlay.visibleKm2] : null])
   useEffect(() => {
     const c = ref.current
     if (!c || !p) return
@@ -49,7 +52,16 @@ export function PolarMap({ data, center, markers, line, winPx = 500, onPick, cap
         const l = l0 + Math.floor((y / SIZE) * WIN)
         const s = s0 + Math.floor((x / SIZE) * WIN)
         const v = grid[l * N + s] / 250
-        const [r, g, b] = v === 0 ? [8, 10, 30] : colorScale(v)
+        let [r, g, b] = v === 0 ? [8, 10, 30] : colorScale(v)
+        if (overlay) {
+          const ol = l - overlay.l0
+          const os = s - overlay.s0
+          if (ol >= 0 && os >= 0 && ol < overlay.size && os < overlay.size && overlay.mask[ol * overlay.size + os]) {
+            r = Math.round(r * 0.35 + 61 * 0.65)
+            g = Math.round(g * 0.35 + 220 * 0.65)
+            b = Math.round(b * 0.35 + 132 * 0.65)
+          }
+        }
         const i = (y * SIZE + x) * 4
         img.data[i] = r
         img.data[i + 1] = g
@@ -59,6 +71,19 @@ export function PolarMap({ data, center, markers, line, winPx = 500, onPick, cap
     }
     ctx.putImageData(img, 0, 0)
 
+    if (overlay) {
+      const c = toCanvas(center.lat, center.lon)
+      if (c) {
+        const rPx = ((overlay.rangeKm * 1000) / data.meta.moonIllum.pixelM / WIN) * SIZE
+        ctx.strokeStyle = '#3ddc84'
+        ctx.setLineDash([5, 4])
+        ctx.lineWidth = 1.5
+        ctx.beginPath()
+        ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.setLineDash([])
+      }
+    }
     if (line) {
       const a = toCanvas(line.a.lat, line.a.lon)
       const b = toCanvas(line.b.lat, line.b.lon)

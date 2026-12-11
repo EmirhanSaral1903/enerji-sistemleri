@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { BodyDef } from './bodies'
 import {
   BEAM_SCENARIOS,
@@ -15,6 +15,7 @@ import {
 import { sampleIllumination, type NasaData } from './data'
 import { simulate } from './solar'
 import { PolarMap } from './PolarMap'
+import { computeViewshed } from './horizon'
 
 interface Props {
   body: BodyDef
@@ -65,9 +66,20 @@ export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPi
     return { fine: false, label: `${isMars ? 'MGS MOLA' : 'LRO LOLA'} küresel harita, piksel ≈ ${fmt(pxKm, 1)} km` }
   }, [body, data, tx, rx, isMars])
 
+  const [showCoverage, setShowCoverage] = useState(true)
+  const [rangeKm, setRangeKm] = useState(25)
+  const txPolar = !!(data?.polarDem && body.id === 'moon' && tx && Math.abs(tx.lat) >= 85)
+  const coverage = useMemo(
+    () =>
+      showCoverage && txPolar && data && tx
+        ? computeViewshed(data, tx.lat, tx.lon, cfg.towerM, cfg.receiverM, rangeKm)
+        : null,
+    [showCoverage, txPolar, data, tx, cfg.towerM, cfg.receiverM, rangeKm],
+  )
+
   const delivered = los && budget ? (los.clear ? budget.deliveredKW : 0) : 0
   const isLaser = cfg.tech === 'lazer'
-  const polar = data && body.id === 'moon' && tx && rx && Math.abs(tx.lat) >= 85 && Math.abs(rx.lat) >= 85 && tx.lat * rx.lat > 0
+  const polar = data && body.id === 'moon' && tx && Math.abs(tx.lat) >= 85
   const mid = tx && rx ? slerp(tx, rx, 0.5) : null
 
   return (
@@ -188,20 +200,46 @@ export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPi
         </>
       )}
 
-      {polar && mid && data && tx && rx && (
+      {txPolar && data && tx && (
         <section>
-          <h3>Kutup haritası</h3>
+          <h3>Kapsama haritası</h3>
+          <label className="check">
+            <input type="checkbox" checked={showCoverage} onChange={(e) => setShowCoverage(e.target.checked)} />
+            Kulenin görebildiği alanı göster
+          </label>
+          {showCoverage && (
+            <Slider label="Kapsama yarıçapı" unit="km" min={5} max={60} step={1} value={rangeKm} onChange={setRangeKm} />
+          )}
+          {coverage && (
+            <div className="stats">
+              <div className="stat">
+                <span>{fmt(coverage.visibleKm2)} km²</span>
+                <small>{fmt(rangeKm)} km içinde görünür alan</small>
+              </div>
+              <div className="stat">
+                <span>{coverage.psrKm2 > 0 ? `%${fmt((coverage.psrVisibleKm2 / coverage.psrKm2) * 100)}` : '—'}</span>
+                <small>
+                  kalıcı gölgenin ulaşılabilen kısmı ({fmt(coverage.psrVisibleKm2, 1)} / {fmt(coverage.psrKm2, 1)} km²)
+                </small>
+              </div>
+            </div>
+          )}
           <PolarMap
             data={data}
-            center={mid}
+            center={coverage ? tx : mid ?? tx}
             markers={[
               { ...tx, color: TX_COLOR, label: 'Verici' },
-              { ...rx, color: RX_COLOR, label: 'Alıcı' },
+              ...(rx ? [{ ...rx, color: RX_COLOR, label: 'Alıcı' }] : []),
             ]}
-            line={{ a: tx, b: rx, color: los?.clear ? '#3ddc84' : '#ff5252' }}
-            winPx={Math.max(120, ((los?.distanceKm ?? 20) * 1000 * 1.8) / data.meta.moonIllum.pixelM)}
+            line={rx ? { a: tx, b: rx, color: los?.clear ? '#3ddc84' : '#ff5252' } : null}
+            winPx={
+              coverage
+                ? coverage.size
+                : Math.max(120, ((los?.distanceKm ?? 20) * 1000 * 1.8) / data.meta.moonIllum.pixelM)
+            }
+            overlay={coverage}
             onPick={onPick}
-            caption={`tıklayınca ${next === 'tx' ? 'verici' : 'alıcı'} taşınır`}
+            caption={`${coverage ? 'yeşil = alıcının ışını görebileceği alan · ' : ''}tıklayınca ${next === 'tx' ? 'verici' : 'alıcı'} taşınır`}
           />
         </section>
       )}

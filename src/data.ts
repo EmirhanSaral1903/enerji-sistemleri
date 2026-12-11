@@ -18,9 +18,13 @@ export interface NasaData {
   illum: { s: Uint8Array; n: Uint8Array }
   /** Ay kutupları için 240 m yükseklik haritası (LOLA LDEM_85x_40M), yoksa null */
   polarDem: { s: Int16Array; n: Int16Array } | null
+  /** Aynı ızgarada hücre içindeki en yüksek nokta (gözlemci yüksekliği için) */
+  polarDemMax: { s: Int16Array; n: Int16Array } | null
 }
 
 const DEG = Math.PI / 180
+/** Vite taban yolu: geliştirmede '/', GitHub Pages'te '/enerji-sistemleri/' */
+const BASE = import.meta.env.BASE_URL
 
 async function bin(url: string): Promise<ArrayBuffer> {
   const r = await fetch(url)
@@ -32,20 +36,27 @@ async function bin(url: string): Promise<ArrayBuffer> {
 let cache: Promise<NasaData> | null = null
 export function loadNasaData(): Promise<NasaData> {
   cache ??= (async () => {
-    const metaRes = await fetch('/data/meta.json')
+    const metaRes = await fetch(`${BASE}data/meta.json`)
     if (!metaRes.ok) throw new Error('meta.json bulunamadı')
     const meta = (await metaRes.json()) as Meta
     const [moon, mars, s, n] = await Promise.all([
-      bin('/data/moon_elev.bin'),
-      bin('/data/mars_elev.bin'),
-      bin('/data/moon_illum_s.bin'),
-      bin('/data/moon_illum_n.bin'),
+      bin(`${BASE}data/moon_elev.bin`),
+      bin(`${BASE}data/mars_elev.bin`),
+      bin(`${BASE}data/moon_illum_s.bin`),
+      bin(`${BASE}data/moon_illum_n.bin`),
     ])
     let polarDem: NasaData['polarDem'] = null
+    let polarDemMax: NasaData['polarDemMax'] = null
     if (meta.moonPolarDem) {
       try {
-        const [ds, dn] = await Promise.all([bin('/data/moon_dem_s.bin'), bin('/data/moon_dem_n.bin')])
+        const [ds, dn, ms, mn] = await Promise.all([
+          bin(`${BASE}data/moon_dem_s.bin`),
+          bin(`${BASE}data/moon_dem_n.bin`),
+          bin(`${BASE}data/moon_demmax_s.bin`),
+          bin(`${BASE}data/moon_demmax_n.bin`),
+        ])
         polarDem = { s: new Int16Array(ds), n: new Int16Array(dn) }
+        polarDemMax = { s: new Int16Array(ms), n: new Int16Array(mn) }
       } catch (e) {
         console.warn('Kutup yükseklik haritası yüklenemedi:', e)
       }
@@ -55,6 +66,7 @@ export function loadNasaData(): Promise<NasaData> {
       elev: { moon: new Int16Array(moon), mars: new Int16Array(mars) },
       illum: { s: new Uint8Array(s), n: new Uint8Array(n) },
       polarDem,
+      polarDemMax,
     }
   })()
   return cache
