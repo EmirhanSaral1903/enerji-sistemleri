@@ -11,8 +11,12 @@
 //                  Int16 N×N, polar stereografik 240 m, metre (blok ortalaması)  ← LRO LOLA LDEM_85S/85N_40M
 //   moon_demmax_s.bin / moon_demmax_n.bin
 //                  aynı ızgara, hücredeki en yüksek 40 m piksel (gözlemci yüksekliği için)
+//   mars16/<satır>_<sütun>.bin
+//                  Int16 240×240, Mars yüksekliği 16 piksel/derece (~3,7 km), 15°×15° parçalar; satır 0 = 90°K…75°K,
+//                  sütun 0 = -180°…-165° boylam. Işınlama görüş hattı için yalnızca gereken parçalar yüklenir.
+//                  ← MGS MOLA MEGDR megt90n000eb.img (isteğe bağlı; yoksa atlanır)
 //   meta.json      boyutlar ve projeksiyon parametreleri
-import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, copyFileSync, mkdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fromArrayBuffer } from 'geotiff'
 
@@ -61,6 +65,34 @@ const H = 720
   }
   writeFileSync(join(outDir, 'mars_elev.bin'), Buffer.from(out.buffer))
   console.log(`Mars yüksekliği: ${min} … ${max} m`)
+}
+
+// --- Mars yüksek çözünürlüklü yükseklik (16 piksel/derece), 15° parçalar ---
+const M16 = { ppd: 16, tileDeg: 15, width: 5760, height: 2880 }
+let mars16 = null
+if (existsSync(join(rawDir, 'megt90n000eb.img'))) {
+  const buf = readFileSync(join(rawDir, 'megt90n000eb.img'))
+  if (buf.length !== M16.width * M16.height * 2) throw new Error('MOLA 16 ppd boyutu beklenmedik')
+  const T = M16.ppd * M16.tileDeg // 240
+  const rows = M16.height / T
+  const cols = M16.width / T
+  mkdirSync(join(outDir, 'mars16'), { recursive: true })
+  for (let tr = 0; tr < rows; tr++) {
+    for (let tc = 0; tc < cols; tc++) {
+      const out = new Int16Array(T * T)
+      for (let y = 0; y < T; y++) {
+        const r = tr * T + y
+        for (let x = 0; x < T; x++) {
+          const c = tc * T + x // -180'den başlayan sütun
+          const srcCol = (c + M16.width / 2) % M16.width
+          out[y * T + x] = buf.readInt16BE((r * M16.width + srcCol) * 2)
+        }
+      }
+      writeFileSync(join(outDir, 'mars16', `${tr}_${tc}.bin`), Buffer.from(out.buffer))
+    }
+  }
+  mars16 = { ...M16, tile: T, rows, cols, source: 'MGS MOLA MEGDR megt90n000eb (16 ppd)' }
+  console.log(`Mars 16 piksel/derece: ${rows * cols} parça`)
 }
 
 // --- Ay kutup aydınlanma haritaları ---
@@ -141,6 +173,7 @@ writeFileSync(
         centerPix: (3790.5 - (DBLOCK - 1) / 2) / DBLOCK,
         source: 'LRO LOLA LDEM_85x_40M',
       },
+      ...(mars16 ? { mars16 } : {}),
     },
     null,
     2,

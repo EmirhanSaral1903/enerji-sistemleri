@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Ham NASA/USGS verisini raw-data/ klasörüne indirir (~341 MB).
+# Ham NASA/USGS verisini raw-data/ klasörüne indirir (~374 MB).
 # Ardından: npm run data
 set -e
 mkdir -p raw-data
@@ -14,6 +14,10 @@ get ldem_4.tif        "$SVS/ldem_4.tif"
 MOLA=https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg004
 get megt90n000cb.img "$MOLA/megt90n000cb.img"
 get megt90n000cb.lbl "$MOLA/megt90n000cb.lbl"
+# Işınlama görüş hattı için 16 piksel/derece (~3,7 km), 33 MB
+MOLA16=https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg016
+get megt90n000eb.img "$MOLA16/megt90n000eb.img"
+get megt90n000eb.lbl "$MOLA16/megt90n000eb.lbl"
 
 get mars_viking_3840.jpg "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1f/Mars_Viking_MDIM21_ClrMosaic_1km.jpg/3840px-Mars_Viking_MDIM21_ClrMosaic_1km.jpg"
 

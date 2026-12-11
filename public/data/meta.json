@@ -17,5 +17,15 @@
     "pixelM": 240,
     "centerPix": 631.3333333333334,
     "source": "LRO LOLA LDEM_85x_40M"
+  },
+  "mars16": {
+    "ppd": 16,
+    "tileDeg": 15,
+    "width": 5760,
+    "height": 2880,
+    "tile": 240,
+    "rows": 12,
+    "cols": 24,
+    "source": "MGS MOLA MEGDR megt90n000eb (16 ppd)"
   }
 }

@@ -12,7 +12,7 @@ import {
   type LosResult,
   type Pt,
 } from './beam'
-import { sampleIllumination, type NasaData } from './data'
+import { marsFineCovers, sampleIllumination, type NasaData } from './data'
 import { simulate } from './solar'
 import { PolarMap } from './PolarMap'
 import { computeViewshed } from './horizon'
@@ -30,6 +30,8 @@ interface Props {
   onPick: (lat: number, lon: number) => void
   onScenario: (s: BeamScenario) => void
   onClose: () => void
+  /** Mars ayrıntılı harita parçaları yüklendikçe artar (hesapları tazelemek için) */
+  tileVer?: number
 }
 
 
@@ -50,9 +52,13 @@ function sunFraction(body: BodyDef, data: NasaData | null, p: Pt, tau: number): 
   return { value: r.sunFraction, measured: false }
 }
 
-export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPick, onScenario, onClose }: Props) {
+export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPick, onScenario, onClose, tileVer = 0 }: Props) {
   const isMars = body.id === 'mars'
-  const los = useMemo(() => (data && tx && rx ? lineOfSight(data, body.id, tx, rx, cfg) : null), [data, body.id, tx, rx, cfg])
+  const los = useMemo(
+    () => (data && tx && rx ? lineOfSight(data, body.id, tx, rx, cfg) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, body.id, tx, rx, cfg, tileVer],
+  )
   const budget = useMemo(() => (los ? beamBudget(body.id, los.distanceKm, cfg) : null), [los, body.id, cfg])
   const sunTx = useMemo(() => (tx ? sunFraction(body, data, tx, cfg.tau) : null), [body, data, tx, cfg.tau])
   const sunRx = useMemo(() => (rx ? sunFraction(body, data, rx, cfg.tau) : null), [body, data, rx, cfg.tau])
@@ -61,9 +67,12 @@ export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPi
     const polarOk =
       body.id === 'moon' && data?.polarDem && tx && rx && Math.abs(tx.lat) >= 85 && Math.abs(rx.lat) >= 85
     if (polarOk) return { fine: true, label: tt('LRO LOLA kutup haritası, 240 m', 'LRO LOLA polar map, 240 m') }
+    if (isMars && data && tx && rx && marsFineCovers(data, tx, rx))
+      return { fine: false, label: tt('MGS MOLA 16 piksel/derece, piksel ≈ 3,7 km', 'MGS MOLA 16 px/degree, pixel ≈ 3.7 km') }
     const pxKm = (2 * Math.PI * body.radiusKm) / (data?.meta.elev.width ?? 1440)
     return { fine: false, label: `${isMars ? 'MGS MOLA' : 'LRO LOLA'} ${tt('küresel harita, piksel', 'global map, pixel')} ≈ ${fmt(pxKm, 1)} km` }
-  }, [body, data, tx, rx, isMars])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [body, data, tx, rx, isMars, tileVer])
 
   const [showCoverage, setShowCoverage] = useState(true)
   const [rangeKm, setRangeKm] = useState(25)

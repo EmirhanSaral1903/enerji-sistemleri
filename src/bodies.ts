@@ -64,7 +64,7 @@ export const BODIES: Record<BodyId, BodyDef> = {
     presets: [
       { name: tt('Jezero krateri (Perseverance)', 'Jezero crater (Perseverance)'), lat: 18.44, lon: 77.45, heightM: -2600, note: tt('Antik bir göl yatağı, Perseverance gezgininin bölgesi.', 'An ancient lake bed, home of the Perseverance rover.') },
       { name: tt('Gale krateri (Curiosity)', 'Gale crater (Curiosity)'), lat: -5.4, lon: 137.8, heightM: -4500, note: tt('Ekvatora yakın ve alçak bir bölge.', 'A low-lying region near the equator.') },
-      { name: tt('Olympus Mons zirvesi', 'Olympus Mons summit'), lat: 18.65, lon: -133.8, heightM: 21000, note: tt('Toz kolonu çok ince. Güneş açısından en iyi yerlerden biri.', 'Very little dust overhead. One of the best places for sunlight.') },
+      { name: tt('Olympus Mons zirvesi', 'Olympus Mons summit'), lat: 17.34, lon: -133.03, heightM: 21170, note: tt('Toz kolonu çok ince. Güneş açısından en iyi yerlerden biri.', 'Very little dust overhead. One of the best places for sunlight.') },
       { name: 'Hellas Planitia', lat: -42.4, lon: 70.5, heightM: -7000, note: tt('Mars\'ın en derin havzası. Kalın atmosfer, toz fırtınalarının çıkış bölgesi.', 'The deepest basin on Mars. Thick atmosphere and a source region of dust storms.') },
       { name: tt('Utopia Planitia (yer altı buzu)', 'Utopia Planitia (subsurface ice)'), lat: 46.7, lon: 117.5, heightM: -4000, note: tt('Yer altında su buzu var ama kışın güneş zayıflıyor.', 'Water ice below the surface, but sunlight weakens in winter.') },
     ],

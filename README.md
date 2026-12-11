@@ -34,7 +34,8 @@ kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Aray�
   hücresi kütlesine göre ilk 5'i sıralar. Sonuçtan analiz paneline ya da hazır ışınlama senaryosuna tek tıkla geçilir.
 - **Paylaşılabilir bağlantı:** seçilen nokta, kule yüksekliği, panel tipi ve ışınlama noktaları adres satırında tutulur.
 - **Enerji ışınlama modu:** güneş alan bir noktaya verici kule, gölgedeki bir noktaya alıcı yerleştir
-  - Gezegen eğriliği dahil, NASA yükseklik verisiyle görüş hattı ve arazi profili
+  - Gezegen eğriliği dahil, NASA yükseklik verisiyle görüş hattı ve arazi profili. Mars'ta ışın yolunun geçtiği
+    16 piksel/derece (~3,7 km) MOLA parçaları gerektikçe yüklenir (15° parça başına ~115 KB)
   - Lazer (1070 nm) ve mikrodalga (5,8 GHz) için verim zinciri: ışın genişlemesi, yönlendirme titreşimi, Mars tozu
   - **Kapsama haritası:** kulenin görebildiği tüm alan ve kalıcı gölgedeki bölgelerin ne kadarına ulaşılabildiği
   - Hazır senaryolar: Shackleton kenarı → krater tabanı, Gale krateri, Utopia düzlüğünde ufuk sınırı
@@ -71,11 +72,12 @@ npm test        # fizik modülleri, görüş hattı, LRO doğrulaması (~4 s)
 
 Dil `?lang=en` / `?lang=tr` ya da sağ üstteki düğmeyle değişir.
 
-Uygulamanın kullandığı hazırlanmış veri (`public/data`, `public/textures`, ~23 MB) depoda bulunur.
+Uygulamanın kullandığı hazırlanmış veri (`public/data`, `public/textures`, ~56 MB; bunun 33 MB'ı yalnızca gerektikçe
+yüklenen Mars parçaları) depoda bulunur.
 Ham veriden yeniden üretmek için:
 
 ```sh
-npm run data:download   # ~341 MB, raw-data/ klasörüne
+npm run data:download   # ~374 MB, raw-data/ klasörüne
 npm run data            # raw-data/ → public/data
 ```
 
@@ -94,7 +96,7 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | Ay yükseklik (`ldem_4`) | NASA SVS CGI Moon Kit, LRO LOLA |
 | Ay kutup yükseklik (40 m → 240 m) | [LRO LOLA LDEM_85S/85N_40M](https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/polar/img/) |
 | Ay kutup güneş görünürlüğü | [LRO LOLA AVGVISIB_85S/85N_060M](https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/extras/illumination/img/) (Mazarico vd. 2011) |
-| Mars yükseklik | [MGS MOLA MEGDR](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html) |
+| Mars yükseklik (4 ve 16 piksel/derece) | [MGS MOLA MEGDR](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html) |
 | Mars renk haritası | [Viking MDIM2.1 renkli mozaik](https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m) (NASA/JPL/USGS) |
 
 ## Proje yapısı
@@ -121,6 +123,6 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
   toz fırtınası yılları dahil değildir (bunun için τ elle girilebilir).
 - Sıcaklık modeli kararlı durum kabul eder (zeminin ısıl ataleti yok); gece zemin sıcaklığı sabit bir tabandır.
 - En iyi yeri bulma kule ve kablo kütlesini hesaba katmaz; ışınlamada lazer zinciri kısa mesafede ~%20 verimle sabittir.
-- Işınlama modunda görüş hattı, Ay kutupları dışında küresel yükseklik haritasıyla (Ay'da ~7,6 km, Mars'ta ~15 km
-  piksel) hesaplanır; bu çözünürlükte küçük tepe ve krater kenarları görünmez. Kapsama haritası yalnızca Ay
-  kutuplarında çalışır.
+- Işınlama modunda görüş hattı Ay kutuplarında 240 m, Mars'ta 3,7 km, Ay'ın geri kalanında ~7,6 km pikselli
+  haritayla hesaplanır; Mars'ta ve Ay'ın kutup dışında birkaç km'lik tepe ve krater kenarları görünmez. Çok uzun
+  Mars yollarında (40'tan fazla parça) küresel 15 km harita kullanılır. Kapsama haritası yalnızca Ay kutuplarında çalışır.

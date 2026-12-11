@@ -7,7 +7,7 @@ import { Planet } from './Planet'
 import { AnalysisPanel } from './Panel'
 import { PANEL_LABELS, type SimOptions } from './solar'
 import { colorScale, elevationTexture } from './textures'
-import { loadNasaData, sampleElevation, type NasaData } from './data'
+import { ensureMarsTiles, loadNasaData, sampleElevation, type NasaData } from './data'
 import { buildHeatMap } from './heatmap'
 import { angularDistance, DEFAULT_BEAM, lineOfSight, slerp, TECH_DEFAULTS, type BeamConfig, type BeamScenario, type Pt } from './beam'
 import { BeamPanel } from './BeamPanel'
@@ -305,11 +305,28 @@ export default function App() {
     runScenario('moon', { name: '', note: '', tx: { lat: r.lat, lon: r.lon }, rx: siteQuery.target })
   }
 
+  // Mars ışınlamasında yolun geçtiği 16 piksel/derece parçalarını yükle; gelince görüş hattı yeniden hesaplanır
+  const [tileVer, setTileVer] = useState(0)
+  const marsTx = beamPts.mars.tx
+  const marsRx = beamPts.mars.rx
+  useEffect(() => {
+    if (!data || !beamMode || focus !== 'mars' || !marsTx || !marsRx) return
+    let live = true
+    ensureMarsTiles(data, marsTx, marsRx).then(
+      (loaded) => live && loaded && setTileVer((v) => v + 1),
+      (e) => console.warn('Mars ayrıntılı haritası yüklenemedi:', e),
+    )
+    return () => {
+      live = false
+    }
+  }, [data, beamMode, focus, marsTx, marsRx])
+
   const beamClear = useMemo(() => {
     if (!focus || !data) return null
     const { tx, rx } = beamPts[focus]
     return tx && rx ? lineOfSight(data, focus, tx, rx, beamCfg).clear : null
-  }, [focus, data, beamPts, beamCfg])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, data, beamPts, beamCfg, tileVer])
 
   const focusedBody = focus ? BODIES[focus] : null
   const pick = focus ? picks[focus] : null
@@ -503,6 +520,7 @@ export default function App() {
           setNext={setBeamNext}
           cfg={beamCfg}
           setCfg={setBeamCfg}
+          tileVer={tileVer}
           onPick={(lat, lon) => setBeamPoint(focus, beamNext, { lat, lon })}
           onScenario={(sc) => runScenario(focus, sc)}
           onClose={() => setBeamMode(false)}

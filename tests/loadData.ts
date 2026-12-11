@@ -21,3 +21,6 @@ export function loadTestData(): NasaData {
   )
   return cached
 }
+
+/** Mars 16 piksel/derece parçalarını diskten okur */
+export const diskTileFetcher = async (key: string): Promise<ArrayBuffer> => buf(join('mars16', `${key}.bin`))

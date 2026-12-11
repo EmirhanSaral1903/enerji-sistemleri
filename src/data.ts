@@ -10,6 +10,8 @@ export interface Meta {
   elev: { width: number; height: number }
   moonIllum: { size: number; pixelM: number; centerPix: number; radiusKm: number; minAbsLat: number }
   moonPolarDem?: { size: number; pixelM: number; centerPix: number }
+  /** Mars 16 piksel/derece yükseklik, 15° parçalar halinde (isteğe bağlı) */
+  mars16?: { ppd: number; tileDeg: number; width: number; height: number; tile: number; rows: number; cols: number }
 }
 
 export interface NasaData {
@@ -20,6 +22,8 @@ export interface NasaData {
   polarDem: { s: Int16Array; n: Int16Array } | null
   /** Aynı ızgarada hücre içindeki en yüksek nokta (gözlemci yüksekliği için) */
   polarDemMax: { s: Int16Array; n: Int16Array } | null
+  /** Yüklenmiş Mars 16 piksel/derece parçaları ("satır_sütun" → yükseklik) */
+  marsTiles: Map<string, Int16Array>
 }
 
 const DEG = Math.PI / 180
@@ -79,7 +83,105 @@ export function nasaDataFromBuffers(
     illum: { s: new Uint8Array(b.s), n: new Uint8Array(b.n) },
     polarDem,
     polarDemMax,
+    marsTiles: new Map(),
   }
+}
+
+/* --- Mars 16 piksel/derece parçaları --- */
+
+export type TileFetcher = (key: string) => Promise<ArrayBuffer>
+const defaultTileFetcher: TileFetcher = (key) => bin(`${BASE}data/mars16/${key}.bin`)
+const pendingTiles = new Map<string, Promise<void>>()
+
+/** Mars ayrıntılı haritasında enlem/boylamın kesirli piksel konumu (sütun 0 = -180°) */
+function mars16Pos(m: NonNullable<Meta['mars16']>, lat: number, lon: number) {
+  const fy = Math.max(0, Math.min(m.height - 1, (90 - lat) * m.ppd - 0.5))
+  let fx = (lon + 180) * m.ppd - 0.5
+  fx = ((fx % m.width) + m.width) % m.width
+  return { fy, fx }
+}
+
+/** Noktanın çift doğrusal örneklemesi için gereken parça anahtarları */
+function tileKeysAt(m: NonNullable<Meta['mars16']>, lat: number, lon: number): string[] {
+  const { fy, fx } = mars16Pos(m, lat, lon)
+  const keys = new Set<string>()
+  for (const r of [Math.floor(fy), Math.min(m.height - 1, Math.floor(fy) + 1)])
+    for (const c of [Math.floor(fx), (Math.floor(fx) + 1) % m.width]) keys.add(`${Math.floor(r / m.tile)}_${Math.floor(c / m.tile)}`)
+  return [...keys]
+}
+
+/**
+ * İki nokta arasındaki büyük çember yolunun geçtiği Mars parçalarını yükler.
+ * Yeni parça yüklendiyse true döner (görüş hattı yeniden hesaplanmalı).
+ */
+export async function ensureMarsTiles(
+  d: NasaData,
+  a: { lat: number; lon: number },
+  b: { lat: number; lon: number },
+  fetcher: TileFetcher = defaultTileFetcher,
+): Promise<boolean> {
+  const m = d.meta.mars16
+  if (!m) return false
+  const va = toVec(a)
+  const vb = toVec(b)
+  const ang = Math.acos(Math.max(-1, Math.min(1, va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2])))
+  const n = Math.max(2, Math.ceil(ang / DEG / 0.05))
+  const keys = new Set<string>()
+  for (let i = 0; i <= n; i++) {
+    const t = i / n
+    const k1 = ang < 1e-12 ? 1 - t : Math.sin((1 - t) * ang) / Math.sin(ang)
+    const k2 = ang < 1e-12 ? t : Math.sin(t * ang) / Math.sin(ang)
+    const v = [va[0] * k1 + vb[0] * k2, va[1] * k1 + vb[1] * k2, va[2] * k1 + vb[2] * k2]
+    const lat = Math.asin(Math.max(-1, Math.min(1, v[2]))) / DEG
+    const lon = Math.atan2(v[1], v[0]) / DEG
+    for (const k of tileKeysAt(m, lat, lon)) keys.add(k)
+  }
+  const missing = [...keys].filter((k) => !d.marsTiles.has(k))
+  if (missing.length === 0) return false
+  // Çok uzun yollar (yüzlerce parça) için ayrıntılı harita yüklenmez; küresel harita yeterli
+  if (missing.length > 40) return false
+  await Promise.all(
+    missing.map((k) => {
+      let p = pendingTiles.get(k)
+      if (!p) {
+        p = fetcher(k).then((buf) => {
+          d.marsTiles.set(k, new Int16Array(buf))
+        })
+        const done = () => pendingTiles.delete(k)
+        p.then(done, done)
+        pendingTiles.set(k, p)
+      }
+      return p
+    }),
+  )
+  return true
+}
+
+function toVec(p: { lat: number; lon: number }): [number, number, number] {
+  const la = p.lat * DEG
+  const lo = p.lon * DEG
+  return [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)]
+}
+
+/** Mars ayrıntılı (16 piksel/derece) yükseklik; gereken parça yüklenmemişse null */
+export function sampleMarsFine(d: NasaData, lat: number, lon: number): number | null {
+  const m = d.meta.mars16
+  if (!m) return null
+  const { fy, fx } = mars16Pos(m, lat, lon)
+  const y0 = Math.floor(fy), y1 = Math.min(m.height - 1, y0 + 1), ty = fy - y0
+  const x0 = Math.floor(fx), x1 = (x0 + 1) % m.width, tx = fx - x0
+  const v = (r: number, c: number) => {
+    const t = d.marsTiles.get(`${Math.floor(r / m.tile)}_${Math.floor(c / m.tile)}`)
+    return t ? t[(r % m.tile) * m.tile + (c % m.tile)] : null
+  }
+  const a = v(y0, x0), b = v(y0, x1), c = v(y1, x0), e = v(y1, x1)
+  if (a === null || b === null || c === null || e === null) return null
+  return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + e * tx) * ty
+}
+
+/** İki nokta arasındaki yol için Mars ayrıntılı haritası yüklü mü */
+export function marsFineCovers(d: NasaData, a: { lat: number; lon: number }, b: { lat: number; lon: number }): boolean {
+  return sampleMarsFine(d, a.lat, a.lon) !== null && sampleMarsFine(d, b.lat, b.lon) !== null
 }
 
 /** Çift doğrusal (bilinear) yükseklik örneklemesi, metre */
@@ -147,11 +249,14 @@ export function samplePolarElevation(d: NasaData, lat: number, lon: number): num
   return (v(l0, s0) * (1 - ts) + v(l0, s1) * ts) * (1 - tl) + (v(l1, s0) * (1 - ts) + v(l1, s1) * ts) * tl
 }
 
-/** En iyi mevcut yükseklik: Ay kutuplarında 240 m harita, diğer yerlerde küresel 4 piksel/derece */
+/** En iyi mevcut yükseklik: Ay kutuplarında 240 m harita, Mars'ta yüklüyse 16 piksel/derece, diğer yerlerde küresel 4 piksel/derece */
 export function sampleTerrain(d: NasaData, body: BodyId, lat: number, lon: number): number {
   if (body === 'moon') {
     const p = samplePolarElevation(d, lat, lon)
     if (p !== null) return p
+  } else {
+    const f = sampleMarsFine(d, lat, lon)
+    if (f !== null) return f
   }
   return sampleElevation(d, body, lat, lon)
 }
