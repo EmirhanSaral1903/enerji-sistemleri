@@ -6,3 +6,5 @@ raw-data/
 .DS_Store
 *.tsbuildinfo
 .pages-test/
+test-results/
+playwright-report/

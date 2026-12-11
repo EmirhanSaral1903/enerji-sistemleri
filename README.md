@@ -54,7 +54,9 @@ kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Aray�
   saat saat hesaplanır (Ay için LRO Diviner'a uyan Hayne vd. 2017 modeli: ekvatorda öğle ~110 °C, gece sonu ~−180 °C,
   kalıcı gölgede ~−250 °C; Mars'ta ısıl eylemsizlik 250, atmosfer kızılötesi, CO₂ buzu 148 K). Panel verimi o anki
   sıcaklığa göre değişir; batarya kutusunu 0 °C'de tutan ısıtıcı bataryadan beslenir. "Sıcaklık ve ısıtıcı" grafiği
-  günlük sıcaklık aralığını ve ısıtıcı gücünü gösterir.
+  günlük sıcaklık aralığını ve ısıtıcı gücünü gösterir. Analiz panelindeki yıllık boyutlandırma da aynı regolit
+  modelini kullanır: karanlıktaki ortalama zemin sıcaklığı, yıllık sıcaklık aralığı ve ısıtıcı gücü (karanlıkta
+  depodan, aydınlıkta panelden) görev takvimiyle uyuşur (connecting ridge'de ikisi de ~101 W).
 - **Zamanlı gezinti:** gezgin rotası gerçek tarihte kat edilir. Kuleler güneşle çalışır; her kulenin kendi arazi ufkuna
   göre karanlıkta kaldığı saatlerde ışın kesilir (isteğe bağlı gece deposu). Gezgin bataryayla sürer, kör parçaya girmeden
   önce yetecek kadar şarj eder, ışın yoksa bekler. Sonuç: varış zamanı, sürüş / şarj / bekleme süreleri, en düşük
@@ -77,14 +79,29 @@ kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Aray�
 - **2018 Mars toz fırtınası:** Opportunity'nin iniş yeri (Meridiani Planum) hazır konum olarak eklendi; görev
   takviminde 2018 küresel fırtınası Opportunity'nin ölçtüğü τ değerleriyle (zirvede 10,8) oynatılır ve üretimin
   fırtına öncesine göre ne kadar düştüğü gösterilir (model %5,7; gerçek 645 → 22 Wh/sol, %3,4).
-- **Rehberli tur:** ilk ziyarette önerilen, üst çubuktaki ❓ Tur düğmesiyle her zaman açılabilen 8 adımlık tanıtım
-  (sırt noktası, canlı güneş, görev takvimi, ışınlama, Artemis, Mars fırtınası, karşılaştırma).
+- **Rehberli tur:** ilk ziyarette önerilen, üst çubuktaki ❓ Tur düğmesiyle her zaman açılabilen 9 adımlık tanıtım
+  (sırt noktası, canlı güneş, görev takvimi, ışınlama, Artemis, Mars fırtınası, Mars buzu ve iniş, karşılaştırma).
 - **Su buzu ve yerinde üretim (ISRU):** kutup haritasında LRO Diviner Kutup Kaynak Ürünü'nden (Paige vd. 2010) su
   buzunun kararlı olduğu derinlik katmanı açılır. Seçilen noktada yıllık en yüksek sıcaklık, 15 km içindeki buzlu alan,
   en yakın buz ve buraya kurulan 50 m kuleden ışınla ulaşılan en yakın buz gösterilir. 1 kg su çıkarmanın enerjisi
   (kazı, 373 K'e ısıtma, süblimleşme) ve elektrolizle roket yakıtına çevirme hesaplanır; ışınla gelen güçle yılda kaç ton
   su üretilebileceği verilir. Örnek: connecting ridge'deki 50 m kuleden 2,9 km ötedeki buza (5 cm derinde) 10 kW'lık
   lazerle 2 kW ulaşır; 1 kg su ~3,3 kWh tuttuğundan yılda ~5 ton su çıkar.
+- **Su üretim istasyonu:** seçilen noktaya 50 m kule kurulur; lazer, ışınla ulaşılan en yakın buzdaki fabrikayı
+  besler, gezgin suyu eğime ve ışına göre planlanan (A\*) rotadan üsse taşır. 2027 boyunca saat saat kulenin gerçek
+  güneş durumuyla çalıştırılır: yıllık su ve roket yakıtı, ışının açık olduğu zaman oranı, sefer sayısı, gereken
+  gezgin sayısı ve kuledeki panel alanı. Lazer gücü (10 / 50 / 100 kW) ve kulede gece deposu seçilebilir; sonuç tek
+  tıkla ışınlama modunda rota ve zamanlı gezintiyle açılır. Örnek: connecting ridge'de 10 kW'lık lazerle yılda
+  ~4,8 t su (1,7 t yakıt), 4,4 km'lik rotada 48 sefer, tek gezgin; 100 kW ve depoyla ~51 t, iki gezgin.
+- **Mars su buzu (NASA SWIM):** Mars analiz panelinde SWIM 2.0 buz tutarlılığı haritası (Morgan vd. 2021; nötron,
+  ısıl, jeomorfoloji ve radar verisinin birleşimi) 0–1 m ve 1–5 m derinlik için gösterilir: noktadaki tutarlılık,
+  100 km içinde güçlü tutarlı alan, kazıyla ve sondajla ulaşılan en yakın buz ve 1 kg su çıkarmanın enerjisi
+  (varsayılan ağırlıkça %50 su, 200 K zemin). Haritaya tıklayınca nokta değişir.
+- **İnsanlı Mars iniş adayları:** NASA'nın 2015 insanlı iniş çalıştayı keşif bölgeleri ve SWIM'in öne çıkardığı orta
+  enlem buz ovaları (Arcadia, Erebus, Phlegra, Deuteronilus, Protonilus, Utopia, Hellas kenarı) ile karşılaştırma için
+  Jezero ve Gale. Bileşik puan: %45 su buzu (uzaklık ve tutarlılık; 1–5 m sondaj buzu %75 sayılır), %35 güneş (toz
+  iklimiyle yatay panele yıllık ortalama), %20 toz. Şu an Phlegra 75, Arcadia ve Deuteronilus 73 puanla önde;
+  ekvatordaki gezgin bölgeleri güneşte önde olsa da yakınlarında buz olmadığı için ~50'de kalır.
 - **Çevrimdışı çalışma (PWA):** site uygulama olarak kurulabilir. İlk açılıştan sonra kod ve veri service worker
   önbelleğinden gelir; internet olmadan da açılır. Yükseklik haritaları fark kodlaması + gzip ile yaklaşık yarıya
   sıkıştırılır (ilk açılış ~20 MB → ~10 MB) ve kutup haritaları küre göründükten sonra yüklenir.
@@ -141,7 +158,15 @@ MEDA aralığıyla (~170–290 K), Mars kutup kışında CO₂ donma noktasıyla
 uç noktaları korumalı ve Shackleton örneğinde kapsamayı en az 15 puan artırmalıdır; dik düz rotada gezgin mahsur kalıp
 planlanan rotada varmalıdır. Veri sıkıştırma kayıpsız geri dönüşle test edilir. Diviner buz haritasında
 Shackleton tabanı soğuk tuzak (yıllık en yüksek < 110 K), kenar sırtı sıcak çıkmalı; kenar kulesinden ışınla buza
-ulaşılmalıdır.
+ulaşılmalıdır. Su üretim istasyonu kenar kulesinden yılda 1 tondan fazla su üretmeli, gece deposu üretimi
+düşürmemeli, güç arttıkça gezgin sayısı azalmamalıdır. Yıllık boyutlandırmanın ısıtıcı enerjisi görev takviminin
+saatlik hesabıyla %25 içinde uyuşmalıdır. SWIM haritasında Arcadia sığ buzla güçlü tutarlı, Jezero tutarsız
+çıkmalı; buz ovaları iniş puanında gezgin bölgelerini geçmelidir.
+
+Uçtan uca arayüz testleri ([Playwright](https://playwright.dev), `e2e/`) yayın derlemesini gerçek bir tarayıcıda
+açar: tanıtım turunun tüm adımları, hazır ışınlama senaryosu ve paylaşılan bağlantı, örnek rotanın eğime göre
+yeniden planlanıp geri alınması, su üretim istasyonu, Mars iniş adayları ve service worker kurulduktan sonra
+bağlantı kesilince sitenin NASA verisiyle açılması.
 
 ## Çalıştırma
 
@@ -149,6 +174,7 @@ ulaşılmalıdır.
 npm install
 npm run dev
 npm test        # fizik modülleri, görüş hattı, LRO doğrulaması (~4 s)
+npm run build && npm run e2e   # uçtan uca arayüz testleri (ilk kez: npx playwright install chromium)
 ```
 
 Dil `?lang=en` / `?lang=tr` ya da sağ üstteki düğmeyle değişir.
@@ -161,12 +187,13 @@ Ham veriden yeniden üretmek için:
 npm run data:download   # ~374 MB, raw-data/ klasörüne
 npm run data            # raw-data/ → public/data
 npm run data:diviner    # LRO Diviner buz haritası, PDS'den akış halinde (~1,2 GB indirilir, diske yazılmaz)
+npm run data:swim       # NASA SWIM Mars buz haritası (raw-data/ içindeki iki GeoTIFF → 0,25° ızgara)
 ```
 
 ## Yayınlama
 
-`main` dalına her push'ta [GitHub Actions](.github/workflows/deploy.yml) testleri çalıştırır, geçerse projeyi derleyip
-GitHub Pages'e yayınlar. three.js, React Three Fiber ve React ayrı dosyalara bölünür; uygulama kodu değiştiğinde
+`main` dalına her push'ta [GitHub Actions](.github/workflows/deploy.yml) birim testlerini çalıştırır, projeyi derler,
+uçtan uca arayüz testlerini yayın derlemesi üzerinde koşar; hepsi geçerse GitHub Pages'e yayınlar. three.js, React Three Fiber ve React ayrı dosyalara bölünür; uygulama kodu değiştiğinde
 tarayıcı kütüphaneleri önbellekten kullanır. Derleme sonunda her `.bin` için sıkıştırılmış `.bin.dz` ve service worker'ın önbellek listesi
 (`precache.json`) üretilir; `sw.js` sürümü bu listenin özetidir, yeni yayında eski önbellek silinir.
 Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite.config.ts) içindeki `base` ayarından gelir.
@@ -182,6 +209,8 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | Mars yükseklik (4 ve 16 piksel/derece) | [MGS MOLA MEGDR](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html) |
 | Mars renk haritası | [Viking MDIM2.1 renkli mozaik](https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m) (NASA/JPL/USGS) |
 | Ay kutup su buzu ve yüzey sıcaklığı | [LRO Diviner Polar Resource Product](https://pds-geosciences.wustl.edu/lro/urn-nasa-pds-lro_diviner_derived1/data_derived_prp/) (Paige vd. 2010, *Science* 330, 479), 480 m ızgaraya işlendi |
+| Mars su buzu | [NASA SWIM 2.0](https://swim.psi.edu/) buz tutarlılığı, 0–1 m ve 1–5 m (Morgan vd. 2021, *Nature Astronomy* 5, 230; Planetary Science Institute), 0,25° ızgaraya ortalandı |
+| İnsanlı Mars iniş bölgeleri | NASA First Landing Site / Exploration Zone Workshop for Human Missions to Mars (2015); Zhurong, Perseverance, Curiosity iniş yerleri |
 | Regolit ısıl özellikleri | Hayne vd. 2017, *JGR Planets* 122, 2371 (Diviner küresel regolit modeli) |
 | 2018 toz fırtınası | [NASA JPL](https://www.jpl.nasa.gov/news/opportunity-hunkers-down-during-dust-storm/), [Timeline of Opportunity](https://en.wikipedia.org/wiki/Timeline_of_Opportunity) (τ 10,8; 645 → 22 Wh/sol) |
 | Artemis III aday bölgeleri | [NASA, 28 Ekim 2024](https://www.nasa.gov/news-release/nasa-provides-update-on-artemis-iii-moon-landing-regions/) duyurusu; yaklaşık noktalar [lunar-lookout](https://github.com/manitkalr1/lunar-lookout) / Team AFUQ sayısallaştırması (MIT) |
@@ -208,6 +237,9 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | `src/thermal.ts` | Regolit ısı iletimi (saatlik yüzey sıcaklığı) ve ısıtıcı gücü |
 | `src/pathfind.ts` | Eğime ve ışın kapsamasına duyarlı A\* rota planlama, rota yükseklik profili |
 | `src/isru.ts` | Diviner buz araması ve su çıkarma / elektroliz enerjisi |
+| `src/station.ts` | Su üretim istasyonu: kule, lazer, fabrika ve gezginle taşıma, yıllık saatlik simülasyon |
+| `src/marsIce.ts` | SWIM Mars buz örnekleme ve tarama, Mars su enerjisi, insanlı iniş adayları ve puanlama |
+| `e2e/` | Playwright uçtan uca arayüz testleri ([playwright.config.ts](playwright.config.ts)) |
 | `src/packbin.ts` | Veri sıkıştırma ön işlemi (fark + bayt ayrıştırma) |
 | `public/sw.js` | Çevrimdışı çalışma için service worker |
 | `src/data.ts` | NASA verisini yükleme (iki aşamalı), yükseklik, aydınlanma ve buz örnekleme |
@@ -216,6 +248,7 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | `tests/` | Vitest testleri (`public/data` verisini diskten okur) |
 | `scripts/prepare-data.mjs` | Ham PDS/SVS dosyalarını web'e uygun ikili dosyalara çevirir |
 | `scripts/prepare-diviner.mjs` | Diviner ürününü (kutup başına 605 MB) PDS'den akış halinde okuyup 480 m ızgaraya işler |
+| `scripts/prepare-swim.mjs` | SWIM GeoTIFF'lerini (7200 × 2400, karolu float32) bağımlılıksız okuyup 0,25° ızgaraya indirger |
 | `scripts/make-icons.mjs` | PWA simgelerini bağımlılıksız üretir |
 
 ## Bilinen sınırlar
@@ -226,11 +259,16 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
   (panel bu oranı gösterir).
 - Mars toz iklimi gerçek bir iklim veritabanı değil, rover ölçümlerine uydurulmuş analitik bir yaklaşımdır; küresel
   toz fırtınası yılları dahil değildir (bunun için τ elle girilebilir).
-- Yıllık simülasyondaki sıcaklık modeli kararlı durum kabul eder ve gece zemin sıcaklığı sabit bir tabandır; ısıl
-  ataletli saatlik model yalnızca görev takviminde çalışır. Saatlik modelde zemin yataydır, çevredeki yamaçlardan gelen
+- Isı haritası ve en iyi yeri bulma hızlı olsun diye kararlı durum sıcaklık modelini kullanır; analiz paneli ve görev
+  takvimi ısıl ataletli saatlik regolit modelini kullanır. Saatlik modelde zemin yataydır, çevredeki yamaçlardan gelen
   yansıyan ışık ve kızılötesi yoktur (kalıcı gölgeler gerçekte ~25–40 K'den biraz daha sıcaktır).
 - Diviner buz haritası suyun nerede kararlı kalabileceğini gösterir, ne kadar buz olduğunu değil; su oranı varsayımdır
   (LCROSS %5,6). Su çıkarma enerjisi kaba bir fırın modelidir (ısı geri kazanımı yok, %50 verim).
+- Su üretim istasyonunda fabrika kesintisiz çalışır ve ışınla gelen her kWh suya gider; gezgin şarjı fabrikanın
+  enerjisinden düşülür, bakım ve arıza yoktur.
+- SWIM tutarlılığı buz miktarı ya da olasılığı değildir; 3 km'lik hücreler 0,25°'ye (~15 km) ortalanır, küçük buzul
+  ve yamaçlar kaybolur. Harita 60° K – 60° G arasını kapsar. Mars su enerjisinde Ay regolitinin ısı sığası kullanılır;
+  iniş adaylarının noktaları resmi değil, temsilîdir.
 - Rota planlama 240 m ızgarada çalışır; daha küçük kaya ve kraterler görünmez, eğim 240 m'lik ortalamadır.
 - En iyi yeri bulma kule ve kablo kütlesini hesaba katmaz; ışınlamada lazer zinciri kısa mesafede ~%20 verimle sabittir.
 - Işınlama modunda görüş hattı Ay kutuplarında 240 m, Mars'ta 3,7 km, Ay'ın geri kalanında ~7,6 km pikselli

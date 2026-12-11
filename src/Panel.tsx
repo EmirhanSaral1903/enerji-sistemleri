@@ -11,6 +11,9 @@ import { earthVisibility } from './earth'
 import { fmt, fmtHours, fmtLatLon, fmtMass, fmtMoney, getLang, pct, tt } from './i18n'
 import { COST_STEPS, costNote } from './cost'
 import { MissionTimeline } from './MissionTimeline'
+import { StationBlock } from './StationBlock'
+import { MarsIceBlock } from './MarsIceBlock'
+import type { Pt } from './beam'
 import type { CompareRow } from './compare'
 
 interface Props {
@@ -30,6 +33,8 @@ interface Props {
   onJumpTime?: (ms: number) => void
   /** Karşılaştırma listesine ekleme */
   onCompare?: (row: CompareRow) => void
+  /** Su üretim istasyonunu ışınlama modunda aç */
+  onOpenBeam?: (tx: Pt, rx: Pt, route: Pt[]) => void
 }
 
 function fmtDuration(h: number) {
@@ -37,7 +42,7 @@ function fmtDuration(h: number) {
   return `${fmt(h / 24, 1)} ${tt('gün', 'days')}`
 }
 
-export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick, sunNow, costPerKg, setCostPerKg, onJumpTime, onCompare }: Props) {
+export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick, sunNow, costPerKg, setCostPerKg, onJumpTime, onCompare, onOpenBeam }: Props) {
   const [loadKW, setLoadKW] = useState(10)
   const [added, setAdded] = useState(false)
   const elevation = data ? sampleElevation(data, body.id, pick.lat, pick.lon) : null
@@ -53,7 +58,10 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
     [horizon, measuredVis, pick.lat],
   )
   const simOpts = useMemo(
-    () => (horizon ? { ...opts, horizonDeg: null, horizonProfile: horizon, years: 3 } : { ...opts, horizonDeg }),
+    () =>
+      horizon
+        ? { ...opts, horizonDeg: null, horizonProfile: horizon, years: 3, regolith: true }
+        : { ...opts, horizonDeg, regolith: true },
     [opts, horizon, horizonDeg],
   )
   const res = useMemo(() => simulate(body.id, pick.lat, simOpts), [body.id, pick.lat, simOpts])
@@ -336,13 +344,30 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
           </div>
           <div className="stat">
             <span>{fmt(res.nightTempK - 273.15)} °C</span>
-            <small>{tt('gece zemin sıcaklığı', 'night ground temperature')}</small>
+            <small>{tt('karanlıkta ortalama zemin sıcaklığı', 'mean ground temperature in the dark')}</small>
           </div>
+          {res.minSurfK != null && res.maxSurfK != null && (
+            <div className="stat">
+              <span>
+                {fmt(res.minSurfK - 273.15)} … {fmt(res.maxSurfK - 273.15)} °C
+              </span>
+              <small>{tt('yıl boyunca zemin sıcaklığı aralığı', 'ground temperature range over the year')}</small>
+            </div>
+          )}
+          {size.heaterW > 0 && (
+            <div className="stat">
+              <span>{fmt(size.heaterW)} W</span>
+              <small>
+                {tt('karanlıkta depo ısıtıcısı', 'storage heater in the dark')}
+                {res.heaterLitWPerM2 > 0.01 && ` · ${tt('aydınlıkta', 'in daylight')} ${fmt(size.boxAreaM2 * res.heaterLitWPerM2)} W`}
+              </small>
+            </div>
+          )}
         </div>
         <p className="muted">
           {tt(
-            'Panel sıcaklığı ışınım dengesinden (Mars’ta ince atmosferle taşınım dahil) hesaplanır; hücre verimi 28 °C üstündeki her derece için %0,25 düşer. Gece, depolama sistemi 0 °C’de tutulmalıdır: Ay’da vakum ve çok katmanlı yalıtım ısı kaybını küçük tutar, Mars’ta CO₂ gazı yalıtımı zayıflatır.',
-            'Panel temperature comes from a radiative balance (plus convection in the thin Martian air); cell efficiency drops 0.25% for every degree above 28 °C. At night the storage system must be kept at 0 °C: on the Moon vacuum and multilayer insulation keep losses small, on Mars CO₂ gas weakens the insulation.',
+            'Zemin sıcaklığı yıl boyunca saat saat regolit ısı iletim modeliyle hesaplanır (Ay: Hayne vd. 2017; Mars: ısıl eylemsizlik 250), görev takvimiyle aynı modeldir. Panel sıcaklığı ışınım dengesinden (Mars’ta ince atmosferle taşınım dahil) bulunur; hücre verimi 28 °C üstündeki her derece için %0,25 düşer. Depolama sistemi 0 °C’de tutulur: Ay’da vakum ve çok katmanlı yalıtım ısı kaybını küçük tutar, Mars’ta CO₂ gazı yalıtımı zayıflatır.',
+            'Ground temperature is computed hour by hour over the year with a regolith heat-conduction model (Moon: Hayne et al. 2017; Mars: thermal inertia 250), the same model as the mission timeline. Panel temperature comes from a radiative balance (plus convection in the thin Martian air); cell efficiency drops 0.25% for every degree above 28 °C. The storage system is kept at 0 °C: on the Moon vacuum and multilayer insulation keep losses small, on Mars CO₂ gas weakens the insulation.',
           )}
         </p>
       </section>
@@ -471,6 +496,7 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
                   `A 10 kW laser delivers ${fmt(beamKW, 2)} kW over ${fmt(target.km, 1)} km. That yields about ${fmt((beamKW * 8766) / water.kWhPerKg / 1000, 1)} t of water or ${fmt((beamKW * 8766) / water.withElectrolysisKWh / 1000, 1)} t of propellant per year.`,
                 )}
               </div>
+              {data && <StationBlock data={data} tower={pick} target={target} waterWt={waterWt} res={res} onOpenBeam={onOpenBeam} />}
             </>
           )}
           <p className="muted">
@@ -481,6 +507,8 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
           </p>
         </section>
       )}
+
+      {data?.marsIce && isMars && <MarsIceBlock data={data} pick={pick} res={res} onPick={onPick} />}
 
       <section>
         <h3>{tt('Görev tasarımı', 'Mission design')}</h3>

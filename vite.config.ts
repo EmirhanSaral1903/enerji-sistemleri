@@ -49,9 +49,9 @@ function packData(): Plugin {
   }
 }
 
-// GitHub Pages projeyi /enerji-sistemleri/ alt yolunda yayınlar; geliştirmede kök yol kullanılır.
-export default defineConfig(({ command }) => ({
-  base: command === 'build' ? '/enerji-sistemleri/' : '/',
+// GitHub Pages projeyi /enerji-sistemleri/ alt yolunda yayınlar (vite preview de aynı yolu kullanır); geliştirmede kök yol.
+export default defineConfig(({ command, isPreview }) => ({
+  base: command === 'build' || isPreview ? '/enerji-sistemleri/' : '/',
   plugins: [react(), packData()],
   build: {
     // three.js tek başına ~740 kB; bölünemeyen tek kütüphane olduğu için sınır onun üstünde tutulur

@@ -4,6 +4,7 @@
  *  - Derlenmiş kod (assets/, adları içerik özetli): önce önbellek.
  *  - NASA verisi ve dokular (data/, textures/): önbellekten hemen verilir, arkada ağdan tazelenir
  *    (yeni yayında aynı adlı dosya değişirse bir sonraki açılışta güncel olur).
+ *  - Eşleştirmede Vary yok sayılır: modül betikleri Origin başlığıyla istenir, kurulumdaki istekte bu başlık yoktur.
  * Bir kez açılan her şey (ziyaret edilen Mars parçaları dahil) internet olmadan da kullanılabilir.
  */
 // Derlemede precache.json'un özetiyle değiştirilir (vite.config.ts)
@@ -54,18 +55,18 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       fetch(req)
         .then((res) => (req.mode === 'navigate' ? put(PAGE, scope.pathname, res) : put(DATA, req, res)))
-        .catch(() => caches.match(req.mode === 'navigate' ? scope.pathname : req)),
+        .catch(() => caches.match(req.mode === 'navigate' ? scope.pathname : req, { ignoreVary: true })),
     )
     return
   }
   if (rel.startsWith('assets/') || rel === 'manifest.webmanifest' || rel.startsWith('icon')) {
-    e.respondWith(caches.match(req).then((hit) => hit ?? fetch(req).then((res) => put(STATIC, req, res))))
+    e.respondWith(caches.match(req, { ignoreVary: true }).then((hit) => hit ?? fetch(req).then((res) => put(STATIC, req, res))))
     return
   }
   if (rel.startsWith('data/') || rel.startsWith('textures/') || rel === 'og.jpg') {
     e.respondWith(
       caches.open(DATA).then((c) =>
-        c.match(req).then((hit) => {
+        c.match(req, { ignoreVary: true }).then((hit) => {
           const net = fetch(req)
             .then((res) => {
               if (res.ok) c.put(req, res.clone())

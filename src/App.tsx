@@ -21,6 +21,8 @@ import { startWorker } from './workerClient'
 import { DEFAULT_SITE_QUERY, SITE_COLORS, SitePanel } from './SitePanel'
 import { ARTEMIS_COLOR, ArtemisPanel } from './ArtemisPanel'
 import { ARTEMIS_REGIONS } from './artemis'
+import { MARS_SITE_COLOR, MarsSitesPanel } from './MarsSitesPanel'
+import { MARS_SITES } from './marsIce'
 import { ComparePanel, MAX_COMPARE } from './ComparePanel'
 import type { CompareRow } from './compare'
 import type { SiteQuery, SiteResult } from './siteFinder'
@@ -58,7 +60,7 @@ interface UrlState {
   towers?: Pt[]
   t?: number
   body?: BodyId
-  mode?: 'beam' | 'site' | 'artemis'
+  mode?: 'beam' | 'site' | 'artemis' | 'landing'
   pick?: Pt
   tx?: Pt
   rx?: Pt
@@ -88,7 +90,7 @@ function readUrl(): UrlState {
     towers: ptList(q.get('tw')),
     t: Number.isFinite(t) ? t : undefined,
     body: body === 'moon' || body === 'mars' ? body : undefined,
-    mode: mode === 'beam' || mode === 'site' || mode === 'artemis' ? mode : undefined,
+    mode: mode === 'beam' || mode === 'site' || mode === 'artemis' || mode === 'landing' ? mode : undefined,
     pick: parsePt(q.get('p')),
     tx: parsePt(q.get('tx')),
     rx: parsePt(q.get('rx')),
@@ -239,6 +241,9 @@ export default function App() {
     } else if (u.mode === 'artemis' && id === 'moon') {
       setArtemisMode(true)
       later(() => flyTo('moon', -87, 0, 1.6))
+    } else if (u.mode === 'landing' && id === 'mars') {
+      setArtemisMode(true)
+      later(() => flyTo('mars', 35, 120, 3.4))
     } else if (u.pick) {
       const p = u.pick
       setPicks((s) => ({ ...s, [id]: { lat: p.lat, lon: p.lon } }))
@@ -269,8 +274,8 @@ export default function App() {
         if (focus === 'moon' && extraTowers.length) q.set('tw', extraTowers.map(ptStr).join(';'))
       } else if (siteMode) {
         q.set('mode', 'site')
-      } else if (artemisMode && focus === 'moon') {
-        q.set('mode', 'artemis')
+      } else if (artemisMode) {
+        q.set('mode', focus === 'moon' ? 'artemis' : 'landing')
       } else if (picks[focus]) {
         q.set('p', ptStr(picks[focus]!))
         q.set('h', String(opts[focus].heightM))
@@ -390,6 +395,16 @@ export default function App() {
     flyTo(id, mid.lat, mid.lon, 1 + Math.max(0.03, ang * 3))
   }
 
+  /** Su üretim istasyonunu ışınlama modunda aç: kule, fabrika ve taşıma rotasıyla */
+  const stationBeam = (tx: Pt, rx: Pt, r: Pt[]) => {
+    setBeamMode(true)
+    setSiteMode(false)
+    setBeamCfg((c) => ({ ...c, towerM: 50 }))
+    runScenario('moon', { name: '', note: '', tx, rx })
+    setRoute(r)
+    setExtraTowers([])
+  }
+
   /** Bulunan yere uç ve noktayı analiz panelinde aç (kule yüksekliğiyle) */
   const showSite = (r: SiteResult, rank: number) => {
     setSiteMode(false)
@@ -405,6 +420,13 @@ export default function App() {
     setPicks((s) => ({ ...s, moon: { lat: p.lat, lon: p.lon, name, note } }))
     setOptsState((s) => ({ ...s, moon: { ...s.moon, heightM: 10, panel: 'dikey' } }))
     flyTo('moon', p.lat, p.lon, 1.25)
+  }
+  /** Mars iniş adayını analiz panelinde aç (panel rakımı MOLA'dan) */
+  const marsSiteAnalyze = (p: Pt, name: string, note: string, elevationM: number) => {
+    setArtemisMode(false)
+    setPicks((s) => ({ ...s, mars: { lat: p.lat, lon: p.lon, name, note } }))
+    setOptsState((s) => ({ ...s, mars: { ...s.mars, heightM: Math.round(elevationM) } }))
+    flyTo('mars', p.lat, p.lon, 3)
   }
   const artemisBeam = (tx: Pt, rx: Pt) => {
     setArtemisMode(false)
@@ -545,6 +567,20 @@ export default function App() {
       },
     },
     {
+      title: tt('Mars’ta su buzu ve insanlı iniş', 'Water ice and human landing on Mars'),
+      text: tt(
+        'NASA SWIM haritası buzun nerede aranması gerektiğini gösterir. İnsanlı iniş adayları buza yakınlık, güneş ve toza göre puanlanır: 40° K civarındaki buz ovaları, ekvatordaki gezgin bölgelerinden öndedir.',
+        'The NASA SWIM map shows where to look for ice. Human landing candidates are scored on nearby ice, sunlight and dust: the ice plains near 40° N rank ahead of the equatorial rover sites.',
+      ),
+      run: () => {
+        closeModes()
+        setSunMode(false)
+        setFocus('mars')
+        setArtemisMode(true)
+        setTimeout(() => flyTo('mars', 35, 120, 3.4), 300)
+      },
+    },
+    {
       title: tt('Karşılaştır ve paylaş', 'Compare and share'),
       text: tt(
         'Analiz ettiğin yerleri “Karşılaştırmaya ekle” ile yan yana koy, tabloyu CSV ya da görsel olarak indir. “Paylaş” düğmesi görünümün bağlantısını kopyalar; bağlantıyı açan kişi aynı yeri ve ayarları görür. İyi keşifler!',
@@ -658,6 +694,8 @@ export default function App() {
                   ? extraTowers.map((t) => ({ ...t, color: '#ff9f43' }))
                   : artemisMode && id === 'moon'
                   ? ARTEMIS_REGIONS.map((r) => ({ ...r.pt, color: ARTEMIS_COLOR }))
+                  : artemisMode && id === 'mars'
+                  ? MARS_SITES.map((s) => ({ ...s.pt, color: MARS_SITE_COLOR }))
                   : siteMode && id === 'moon'
                   ? [
                       ...siteResults.map((r, i) => ({ lat: r.lat, lon: r.lon, color: SITE_COLORS[i] })),
@@ -783,6 +821,20 @@ export default function App() {
                 }}
               >
                 🚀 {artemisMode ? tt('Artemis listesini kapat', 'Close Artemis list') : tt('Artemis III bölgeleri', 'Artemis III regions')}
+              </button>
+            )}
+            {focus === 'mars' && (
+              <button
+                className={artemisMode ? 'active site' : 'site'}
+                disabled={!data?.marsIce}
+                onClick={() => {
+                  setBeamMode(false)
+                  setSiteMode(false)
+                  if (!artemisMode) flyTo('mars', 35, 120, 3.4)
+                  setArtemisMode((v) => !v)
+                }}
+              >
+                🧑‍🚀 {artemisMode ? tt('İniş listesini kapat', 'Close landing list') : tt('İnsanlı iniş adayları', 'Human landing sites')}
               </button>
             )}
           </div>
@@ -923,7 +975,11 @@ export default function App() {
         <ArtemisPanel data={data} onAnalyze={artemisAnalyze} onBeam={artemisBeam} onClose={() => setArtemisMode(false)} />
       )}
 
-      {focusedBody && pick && focus && !beamMode && !siteMode && !compareOpen && !(artemisMode && focus === 'moon') && (
+      {focus === 'mars' && artemisMode && data?.marsIce && !compareOpen && (
+        <MarsSitesPanel data={data} onAnalyze={marsSiteAnalyze} onClose={() => setArtemisMode(false)} />
+      )}
+
+      {focusedBody && pick && focus && !beamMode && !siteMode && !compareOpen && !artemisMode && (
         <AnalysisPanel
           body={focusedBody}
           pick={pick}
@@ -937,6 +993,7 @@ export default function App() {
           onClose={() => setPicks((s) => ({ ...s, [focus]: null }))}
           onJumpTime={jumpTime}
           onCompare={addCompare}
+          onOpenBeam={stationBeam}
         />
       )}
     </div>

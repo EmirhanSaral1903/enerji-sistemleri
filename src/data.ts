@@ -15,6 +15,8 @@ export interface Meta {
   moonDiviner?: { size: number; pixelM: number }
   /** Mars 16 piksel/derece yükseklik, 15° parçalar halinde (isteğe bağlı) */
   mars16?: { ppd: number; tileDeg: number; width: number; height: number; tile: number; rows: number; cols: number }
+  /** NASA SWIM 2.0 buz tutarlılığı, 60° K – 60° G eşdikdörtgen (scripts/prepare-swim.mjs) */
+  marsIce?: { width: number; height: number; latTop: number; degPerPx: number }
 }
 
 export interface NasaData {
@@ -32,6 +34,11 @@ export interface NasaData {
    * yıllık en yüksek ve ortalama yüzey sıcaklığı (K). Yoksa null.
    */
   diviner?: DivinerData | null
+  /**
+   * NASA SWIM 2.0 (Morgan vd. 2021): Mars'ta 0–1 m ve 1–5 m derinlik için buz tutarlılığı × 100
+   * (−100 buzla tutarsız … +100 tam tutarlı, −128 veri yok). Yoksa null.
+   */
+  marsIce?: { c01: Int8Array; c15: Int8Array } | null
 }
 
 export interface DivinerData {
@@ -118,6 +125,14 @@ export function loadPolarData(base: NasaData): Promise<NasaData> {
         out.diviner = divinerFromBuffers(b)
       } catch (e) {
         console.warn('Diviner buz haritası yüklenemedi:', e)
+      }
+    }
+    if (meta.marsIce) {
+      try {
+        const [a, b] = await Promise.all(['0_1', '1_5'].map((k) => bin(`${BASE}data/mars_ice_${k}.bin`)))
+        out.marsIce = { c01: new Int8Array(a), c15: new Int8Array(b) }
+      } catch (e) {
+        console.warn('SWIM Mars buz haritası yüklenemedi:', e)
       }
     }
     return out

@@ -32,3 +32,11 @@ for p in 85s 85n; do
   get "ldem_${p}_40m.img" "$DEM/ldem_${p}_40m.img"
   get "ldem_${p}_40m.lbl" "$DEM/ldem_${p}_40m.lbl"
 done
+
+# NASA SWIM 2.0 Mars buz tutarlılığı (Morgan vd. 2021), 0–1 m ve 1–5 m GeoTIFF, ~9 MB zip
+SWIM='https://swim.psi.edu/SWIM2Products.php?files%5B%5D='
+for k in 0_1 1_5; do
+  if [ ! -f "SWIM2_c${k}.tif" ]; then
+    curl -fL -o "swim_${k}.zip" "${SWIM}C_i_${k}m:GeoTIFF" && unzip -oq "swim_${k}.zip" && rm "swim_${k}.zip"
+  fi
+done

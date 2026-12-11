@@ -27,6 +27,9 @@ jobs:
       # Fizik modülleri ve LRO doğrulaması: test geçmezse site yayınlanmaz
       - run: npm test
       - run: npm run build
+      # Uçtan uca arayüz testleri (tur, ışınlama, rota planlama, çevrimdışı) yayın derlemesi üzerinde
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

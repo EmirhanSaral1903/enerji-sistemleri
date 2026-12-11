@@ -32,5 +32,16 @@
     "size": 632,
     "pixelM": 480,
     "source": "LRO Diviner Polar Resource Product LRO-L-DLRE-5-PRP-V2.0 (Paige et al. 2010)"
+  },
+  "marsIce": {
+    "width": 1440,
+    "height": 480,
+    "latTop": 60,
+    "degPerPx": 0.25,
+    "layers": [
+      "0_1",
+      "1_5"
+    ],
+    "source": "NASA SWIM 2.0 ice consistency, Morgan et al. 2021 (swim.psi.edu)"
   }
 }

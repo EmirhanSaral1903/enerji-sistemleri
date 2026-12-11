@@ -2,6 +2,7 @@ import type { BodyId } from './bodies'
 import { BODIES } from './bodies'
 import { horizonAt, type HorizonProfile } from './horizon'
 import { tt } from './i18n'
+import { heaterWPerM2, initialTempK, marsAtmIR, Regolith } from './thermal'
 
 /**
  * Basitleştirilmiş güneş enerjisi modeli.
@@ -38,6 +39,11 @@ export interface SimOptions {
   horizonProfile?: HorizonProfile | null
   /** Ay için simülasyon süresi (yıl). Uzun süre, güneş yönü ile mevsimin daha iyi karışmasını sağlar. */
   years?: number
+  /**
+   * Zemin sıcaklığını saatlik regolit ısı iletim modeliyle hesapla (görev takvimiyle aynı model). Kapalıyken
+   * anlık ışınım dengesi kullanılır (ısı haritaları gibi hızlı taramalar için).
+   */
+  regolith?: boolean
 }
 
 export interface SimResult {
@@ -61,8 +67,13 @@ export interface SimResult {
   thermalLoss: number
   /** Karanlıkta zemin (ortam) sıcaklığı, K */
   nightTempK: number
-  /** Yalıtılmış depolama kutusunun 0 °C'de tutulması için gece ısı kaybı, W/m² yüzey */
+  /** Yalıtılmış depolama kutusunun 0 °C'de tutulması için gece ısı kaybı, W/m² yüzey (karanlık saatlerin ortalaması) */
   heaterWPerM2: number
+  /** Panel üretirken de zemin soğuksa ısıtıcı çalışır: aydınlık saatlerin ortalaması, W/m² */
+  heaterLitWPerM2: number
+  /** Regolit modeli açıksa yıl boyunca en düşük ve en yüksek yüzey sıcaklığı (K) */
+  minSurfK?: number
+  maxSurfK?: number
 }
 
 const DEG = Math.PI / 180
@@ -245,6 +256,54 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
   const seasonSum = new Array(12).fill(0)
   const seasonN = new Array(12).fill(0)
 
+  // Saatlik regolit: dönem periyodik kabul edilip son ~2 lunasyon / 10 sol önceden koşturulur (ısınma)
+  let reg: Regolith | null = null
+  let heatDarkSum = 0
+  let heatLitSum = 0
+  let minSurfK = Infinity
+  let maxSurfK = 0
+  const horizOnly = (t: number): { h: number; ir: number } => {
+    const s = sunFn(t)
+    const sinE = sinLat * Math.sin(s.decl) + cosLat * Math.cos(s.decl) * Math.cos(s.hourAngle)
+    const elev = Math.asin(Math.max(-1, Math.min(1, sinE)))
+    let visFrac: number
+    if (profile) {
+      const az = Math.atan2(
+        -Math.sin(s.hourAngle) * Math.cos(s.decl),
+        Math.sin(s.decl) * cosLat - Math.cos(s.decl) * Math.cos(s.hourAngle) * sinLat,
+      )
+      visFrac = Math.max(0, Math.min(1, (elev - horizonAt(profile, az)) / SUN_DIAM + 0.5))
+    } else visFrac = elev > horizon ? 1 : 0
+    let h = 0
+    if (visFrac > 0 && elev > 0) {
+      if (body === 'mars') {
+        const tau = climate ? marsDustTau(latDeg, s.ls) * altScale : tauAlt * s.tauFactor
+        const att = Math.exp(-tau * airmass(elev))
+        h = s.flux * sinE * (att + (1 - att) * 0.6 * Math.exp(-0.25 * tau))
+      } else h = s.flux * sinE
+      h *= visFrac
+    }
+    return { h, ir: body === 'mars' ? marsAtmIR(s.flux, latDeg, s.decl) : 0 }
+  }
+  if (opts.regolith) {
+    const spinH = body === 'moon' ? 59 * 24 : 10 * MARS.solH
+    const regStep = Math.min(stepH, 2)
+    let hs = 0
+    let irs = 0
+    let k = 0
+    for (let t = totalH - spinH; t < totalH; t += 6) {
+      const r = horizOnly(t)
+      hs += r.h
+      irs += r.ir
+      k++
+    }
+    reg = new Regolith(body, initialTempK(body, hs / k, irs / k))
+    for (let t = totalH - spinH; t < totalH; t += regStep) {
+      const r = horizOnly(t)
+      reg.step(r.h, r.ir, regStep * 3600)
+    }
+  }
+
   for (let t = 0; t < totalH; t += stepH) {
     const s = sunFn(t)
     const sinE = sinLat * Math.sin(s.decl) + cosLat * Math.cos(s.decl) * Math.cos(s.hourAngle)
@@ -288,8 +347,20 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
       incident *= visFrac
       horizFlux = (direct * Math.max(0, sinE) + diffuseH) * visFrac
     }
-    const groundK = groundTemp(body, horizFlux, latDeg)
+    let groundK: number
+    let heat = 0
+    if (reg) {
+      // Uzun adımda (ısı haritası) alt adımlarla ilerle; akı adım boyunca sabit kabul edilir
+      const ir = body === 'mars' ? marsAtmIR(s.flux, latDeg, s.decl) : 0
+      const sub = Math.max(1, Math.round(stepH / 2))
+      for (let j = 0; j < sub; j++) reg.step(horizFlux, ir, (stepH / sub) * 3600)
+      groundK = reg.Ts
+      if (groundK < minSurfK) minSurfK = groundK
+      if (groundK > maxSurfK) maxSurfK = groundK
+      heat = heaterWPerM2(body, groundK, reg.shallowK)
+    } else groundK = groundTemp(body, horizFlux, latDeg)
     if (incident > DARK_THRESHOLD) {
+      heatLitSum += heat
       const T = panelTemp(body, incident * (THERMAL.alpha - opts.efficiency), groundK)
       const k = Math.max(0.5, Math.min(1.15, 1 + THERMAL.coeff * (T - THERMAL.refK)))
       elecSum += incident * opts.efficiency * k
@@ -299,6 +370,7 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
     } else {
       nightTSum += groundK
       nightN++
+      heatDarkSum += heat
     }
 
     sum += incident
@@ -319,8 +391,14 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
   const nightTempK = nightN ? nightTSum / nightN : THERMAL[body].nightK
   // Depolama kutusu 273 K'de: Ay'da çok katmanlı yalıtım (etkin ε ≈ 0,02) ışınımla, Mars'ta CO₂ gazı yalıtımı
   // bozduğu için iletimle (U ≈ 0,4 W/m²K) ısı kaybeder
-  const heaterWPerM2 =
-    body === 'moon' ? 0.02 * SIGMA * (273 ** 4 - nightTempK ** 4) : 0.4 * (273 - nightTempK) + 0.02 * SIGMA * (273 ** 4 - nightTempK ** 4)
+  const heaterDark = reg
+    ? nightN
+      ? heatDarkSum / nightN
+      : 0
+    : body === 'moon'
+      ? 0.02 * SIGMA * (273 ** 4 - nightTempK ** 4)
+      : 0.4 * (273 - nightTempK) + 0.02 * SIGMA * (273 ** 4 - nightTempK ** 4)
+  const litN = n - nightN
   return {
     meanIncident,
     meanElectric,
@@ -337,7 +415,9 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
     panelTempMaxK: tMax,
     thermalLoss: meanIncident > 0 ? 1 - meanElectric / (meanIncident * opts.efficiency) : 0,
     nightTempK,
-    heaterWPerM2,
+    heaterWPerM2: heaterDark,
+    heaterLitWPerM2: reg && litN ? heatLitSum / litN : 0,
+    ...(reg ? { minSurfK, maxSurfK } : {}),
   }
 }
 
@@ -405,7 +485,10 @@ export function sizeSystem(loadKW: number, r: SimResult): Sizing {
   const heaterW = r.longestDarkH > 0 ? boxArea(storageKWh) * r.heaterWPerM2 : 0
   storageKWh += ((heaterW / 1000) * r.longestDarkH) / dod
   const boxAreaM2 = boxArea(storageKWh)
-  const needW = loadKW * 1000 * (r.sunFraction + nightFrac / roundTrip) + (heaterW * nightFrac) / roundTrip
+  // Aydınlık saatlerdeki ısıtma panelden doğrudan, karanlıktakiler depodan (gidiş-dönüş kaybıyla) karşılanır
+  const heaterLitW = boxAreaM2 * (r.heaterLitWPerM2 ?? 0)
+  const needW =
+    loadKW * 1000 * (r.sunFraction + nightFrac / roundTrip) + (heaterW * nightFrac) / roundTrip + heaterLitW * r.sunFraction
   const panelAreaM2 = r.meanElectric > 0.01 ? needW / r.meanElectric : Infinity
   const fissionUnits = Math.ceil(loadKW / 40)
   return {

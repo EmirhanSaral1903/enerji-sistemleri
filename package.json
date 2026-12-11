@@ -10,7 +10,9 @@
     "data": "node scripts/prepare-data.mjs raw-data public/data",
     "data:download": "sh scripts/download-data.sh",
     "data:diviner": "node scripts/prepare-diviner.mjs s public/data && node scripts/prepare-diviner.mjs n public/data",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "data:swim": "node scripts/prepare-swim.mjs raw-data/SWIM2_c0_1.tif raw-data/SWIM2_c1_5.tif public/data"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -20,6 +22,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

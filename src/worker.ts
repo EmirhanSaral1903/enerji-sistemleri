@@ -12,6 +12,8 @@ import { findLightestSystem, type MissionInput } from './mission'
 import { candidateStream, evaluateSite, rankSites, type SiteQuery, type SiteResult } from './siteFinder'
 import type { BeamConfig, Pt } from './beam'
 import { planRoute, type PlanOptions } from './pathfind'
+import { simulateStation, type StationInput } from './station'
+import { analyzeMarsSite, MARS_SITES } from './marsIce'
 
 declare const self: DedicatedWorkerGlobalScope
 
@@ -41,6 +43,9 @@ self.onmessage = (e: MessageEvent<{ id: number; type: string; args: never }>) =>
       case 'artemis':
         reply(ARTEMIS_REGIONS.map((r) => analyzeRegion(need(), r)))
         break
+      case 'marsSites':
+        reply(MARS_SITES.map((s) => analyzeMarsSite(need(), s)))
+        break
       case 'traverse':
         reply(simulateTraverse({ ...(args as Omit<TraverseInput, 'data'>), data: need() }))
         break
@@ -49,6 +54,9 @@ self.onmessage = (e: MessageEvent<{ id: number; type: string; args: never }>) =>
         reply(planRoute(need(), a.waypoints, a.opts))
         break
       }
+      case 'station':
+        reply(simulateStation(need(), args as StationInput))
+        break
       case 'missionFix': {
         const a = args as { base: MissionInput; p: number[]; b: number[] }
         reply(findLightestSystem(a.base, a.p, a.b))

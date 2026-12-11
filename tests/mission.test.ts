@@ -63,6 +63,32 @@ describe('görev takvimi', () => {
     expect(big.unmetH).toBe(0)
     expect(big.minSoc).toBeGreaterThan(0)
   }, 30000)
+
+  test('yıllık boyutlandırma ile görev takvimi aynı regolit modelini kullanır: ısıtıcı enerjisi uyuşur', () => {
+    const lat = -89.47
+    const lon = -138.04
+    const horizon = computeHorizon(d, lat, lon, 10)!
+    const res = simulate('moon', lat, { panel: 'dikey', heightM: 10, tau: 0, efficiency: 0.3, horizonProfile: horizon, years: 3, regolith: true })
+    expect(res.minSurfK!).toBeLessThan(res.nightTempK)
+    expect(res.maxSurfK!).toBeGreaterThan(150)
+    const size = sizeSystem(10, res)
+    const annualKWh = ((size.heaterW * (1 - res.sunFraction) + size.boxAreaM2 * res.heaterLitWPerM2 * res.sunFraction) * 8766) / 1000
+    const m = simulateMission(
+      base({ lat, lon, panel: 'dikey', horizon, panelAreaM2: size.panelAreaM2, storageKWh: size.storageKWh, heaterW: size.heaterW, thermal: true, boxAreaM2: size.boxAreaM2 }),
+    )
+    const ratio = annualKWh / m.thermal!.heaterKWh
+    expect(ratio).toBeGreaterThan(0.75)
+    expect(ratio).toBeLessThan(1.33)
+  }, 30000)
+
+  test('Mars, Jezero: yıllık modelin gece sıcaklığı saatlik modelle uyumlu', () => {
+    const res = simulate('mars', 18.44, { panel: 'yatay', heightM: -2600, tau: 0.5, efficiency: 0.3, regolith: true })
+    expect(res.minSurfK!).toBeGreaterThan(160)
+    expect(res.minSurfK!).toBeLessThan(200)
+    expect(res.maxSurfK!).toBeGreaterThan(245)
+    expect(res.maxSurfK!).toBeLessThan(300)
+    expect(res.heaterWPerM2).toBeGreaterThan(res.heaterLitWPerM2)
+  })
 })
 
 describe('zamanlı gezinti', () => {
