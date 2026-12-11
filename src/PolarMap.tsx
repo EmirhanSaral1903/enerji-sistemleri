@@ -24,12 +24,21 @@ interface Props {
   overlay?: Viewshed | null
   /** Çoklu çizgiler (ör. gezgin rotası: kapsanan parçalar yeşil, kapsanmayanlar kırmızı) */
   paths?: { pts: { lat: number; lon: number }[]; color: string; width?: number; dash?: boolean }[]
+  /** Arka plan: LRO aydınlanma ya da Diviner su buzu derinliği */
+  layer?: 'illum' | 'ice'
+}
+
+/** Buz derinliği rengi: yüzeyde kararlı (soğuk tuzak) parlak camgöbeği, derinde kararlı olanlar derinleştikçe koyu mavi */
+function iceColor(cm: number): [number, number, number] {
+  if (cm === 0) return [150, 245, 255]
+  const t = Math.min(1, Math.sqrt(cm / 100))
+  return [Math.round(70 - 50 * t), Math.round(130 - 95 * t), Math.round(225 - 105 * t)]
 }
 
 const SIZE = 300
 
 /** LRO kutup aydınlanma haritasından kesit. Tıklayınca o noktanın enlem/boylamını verir. */
-export function PolarMap({ data, center, markers, line, winPx = 500, onPick, caption, overlay, paths }: Props) {
+export function PolarMap({ data, center, markers, line, winPx = 500, onPick, caption, overlay, paths, layer = 'illum' }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const N = data.meta.moonIllum.size
   const WIN = Math.max(60, Math.min(N, Math.round(winPx)))
@@ -43,7 +52,9 @@ export function PolarMap({ data, center, markers, line, winPx = 500, onPick, cap
     return { x: ((q.samp - s0) / WIN) * SIZE, y: ((q.line - l0) / WIN) * SIZE }
   }
 
-  const key = JSON.stringify([center, markers, line, WIN, overlay ? [overlay.l0, overlay.s0, overlay.size, overlay.visibleKm2] : null, paths])
+  const ice = layer === 'ice' && data.diviner && p ? data.diviner.ice[p.pole] : null
+  const iceN = data.meta.moonDiviner?.size ?? 0
+  const key = JSON.stringify([layer, center, markers, line, WIN, overlay ? [overlay.l0, overlay.s0, overlay.size, overlay.visibleKm2] : null, paths])
   useEffect(() => {
     const c = ref.current
     if (!c || !p) return
@@ -56,6 +67,15 @@ export function PolarMap({ data, center, markers, line, winPx = 500, onPick, cap
         const s = s0 + Math.floor((x / SIZE) * WIN)
         const v = grid[l * N + s] / 250
         let [r, g, b] = v === 0 ? [8, 10, 30] : colorScale(v)
+        if (ice) {
+          // Buz katmanı: aydınlanma gri tonda soluk, buzun kararlı olduğu hücreler maviyle
+          const iv = ice[(l >> 1) * iceN + (s >> 1)]
+          if (iv <= 250) [r, g, b] = iceColor(iv)
+          else {
+            const gray = 25 + v * 70
+            ;[r, g, b] = [gray, gray * 0.95, gray * 0.85]
+          }
+        }
         if (overlay) {
           const ol = l - overlay.l0
           const os = s - overlay.s0
@@ -157,7 +177,9 @@ export function PolarMap({ data, center, markers, line, winPx = 500, onPick, cap
       />
       <div className="cap">
         {p.pole === 's' ? tt('Güney kutbu', 'South pole') : tt('Kuzey kutbu', 'North pole')}, {tt('yaklaşık', 'about')} {Math.round(km)} × {Math.round(km)} km ·{' '}
-        {tt('Sarı = sürekli güneş, lacivert = kalıcı gölge', 'yellow = constant sun, navy = permanent shadow')}
+        {ice
+          ? tt('Camgöbeği = buz yüzeyde kararlı (soğuk tuzak), mavi = toprağın altında kararlı (koyu = ~1 m derinde), gri = buz yok · LRO Diviner', 'cyan = ice stable at the surface (cold trap), blue = stable below ground (dark = ~1 m deep), grey = no ice · LRO Diviner')
+          : tt('Sarı = sürekli güneş, lacivert = kalıcı gölge', 'yellow = constant sun, navy = permanent shadow')}
         {caption ? ` · ${caption}` : ''}
       </div>
     </div>

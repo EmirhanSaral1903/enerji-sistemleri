@@ -10,8 +10,13 @@ import { fmt, getLang } from './i18n'
 export interface TimeChartProps {
   startMs: number
   stepH: number
-  /** 0..1 çizgi */
+  /** Çizgi serisi: varsayılan 0..1 (yüzde); lineRange verilirse o aralıkta gerçek değerler */
   line: Float32Array
+  lineRange?: [number, number]
+  /** Çizgi değerini yazıya çevirir (eksen ve hover) */
+  lineFmt?: (v: number) => string
+  /** Uzun serilerde sütunun en küçük–en büyük aralığını bant olarak çiz */
+  lineBand?: boolean
   lineColor?: string
   lineLabel: string
   /** Alan serisi ve ölçeği */
@@ -46,23 +51,33 @@ export function TimeChart(p: TimeChartProps) {
     let aMax = p.areaRef ?? 0
     for (let i = 0; i < n; i++) if (p.area[i] > aMax) aMax = p.area[i]
     aMax = aMax > 0 ? aMax * 1.08 : 1
+    const [l0, l1] = p.lineRange ?? [0, 1]
+    const ly = (v: number) => PAD.t + (1 - (v - l0) / (l1 - l0)) * topH
     let linePath = ''
+    let bandTop = ''
+    let bandBot: string[] = []
     let areaPath = `M${PAD.l},${botTop + botH}`
     const flagRects: { x: number; w: number }[] = []
     for (let c = 0; c < cols; c++) {
       const i0 = Math.floor((c / cols) * n)
       const i1 = Math.max(i0 + 1, Math.floor(((c + 1) / cols) * n))
       let lo = Infinity
+      let hi = -Infinity
       let sum = 0
       let flag = false
       for (let i = i0; i < i1 && i < n; i++) {
         if (p.line[i] < lo) lo = p.line[i]
+        if (p.line[i] > hi) hi = p.line[i]
         sum += p.area[i]
         if (p.flags?.[i]) flag = true
       }
       const x = PAD.l + c + 0.5
-      const y = PAD.t + (1 - lo) * topH
+      const y = ly(lo)
       linePath += `${c ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`
+      if (p.lineBand) {
+        bandTop += `${c ? 'L' : 'M'}${x.toFixed(1)},${ly(hi).toFixed(1)}`
+        bandBot.push(`L${x.toFixed(1)},${y.toFixed(1)}`)
+      }
       areaPath += ` L${x.toFixed(1)},${(botTop + botH - (sum / (i1 - i0) / aMax) * botH).toFixed(1)}`
       if (flag) {
         const last = flagRects[flagRects.length - 1]
@@ -71,8 +86,12 @@ export function TimeChart(p: TimeChartProps) {
       }
     }
     areaPath += ` L${PAD.l + cols},${botTop + botH} Z`
-    return { aMax, linePath, areaPath, flagRects }
-  }, [p.line, p.area, p.flags, p.areaRef, n, cols, topH, botTop, botH])
+    const bandPath = p.lineBand ? bandTop + bandBot.reverse().join('') + 'Z' : ''
+    bandBot = []
+    return { aMax, linePath, areaPath, flagRects, bandPath, ly }
+  }, [p.line, p.area, p.flags, p.areaRef, p.lineRange, p.lineBand, n, cols, topH, botTop, botH])
+  const lineFmt = p.lineFmt ?? ((v: number) => `${fmt(v * 100)}%`)
+  const [l0, l1] = p.lineRange ?? [0, 1]
 
   const totalH = n * p.stepH
   const days = totalH / 24
@@ -105,12 +124,16 @@ export function TimeChart(p: TimeChartProps) {
         {geo.flagRects.map((r, k) => (
           <rect key={k} x={r.x} y={PAD.t} width={r.w} height={H - PAD.t - PAD.b} fill="#ff5252" opacity={0.22} />
         ))}
-        {[0, 0.5, 1].map((v) => (
-          <g key={v}>
-            <line x1={PAD.l} x2={W - PAD.r} y1={PAD.t + (1 - v) * topH} y2={PAD.t + (1 - v) * topH} stroke="#1d2238" />
-            <text x={PAD.l - 4} y={PAD.t + (1 - v) * topH + 3} fontSize="9" textAnchor="end" fill="#6d7490">{fmt(v * 100)}%</text>
-          </g>
-        ))}
+        {[0, 0.5, 1].map((f) => {
+          const v = l0 + f * (l1 - l0)
+          return (
+            <g key={f}>
+              <line x1={PAD.l} x2={W - PAD.r} y1={geo.ly(v)} y2={geo.ly(v)} stroke="#1d2238" />
+              <text x={PAD.l - 4} y={geo.ly(v) + 3} fontSize="9" textAnchor="end" fill="#6d7490">{lineFmt(v)}</text>
+            </g>
+          )
+        })}
+        {geo.bandPath && <path d={geo.bandPath} fill={p.lineColor ?? '#3ddc84'} fillOpacity={0.25} stroke="none" />}
         <path d={geo.linePath} fill="none" stroke={p.lineColor ?? '#3ddc84'} strokeWidth={1.6} />
         <path d={geo.areaPath} fill={p.areaColor ?? '#ffcc4d'} fillOpacity={0.55} stroke="none" />
         <text x={PAD.l - 4} y={botTop + 8} fontSize="9" textAnchor="end" fill="#6d7490">{fmt(geo.aMax, geo.aMax < 10 ? 1 : 0)}</text>
@@ -139,7 +162,7 @@ export function TimeChart(p: TimeChartProps) {
       <div className="tc-legend">
         {hover !== null ? (
           <>
-            <b>{dateFmt.format(new Date(p.startMs + hover * p.stepH * 3600e3))} UTC</b> · {p.lineLabel} {fmt(p.line[hover] * 100)}% · {p.areaLabel}{' '}
+            <b>{dateFmt.format(new Date(p.startMs + hover * p.stepH * 3600e3))} UTC</b> · {p.lineLabel} {lineFmt(p.line[hover])} · {p.areaLabel}{' '}
             {fmt(p.area[hover], p.area[hover] < 10 ? 2 : 0)} {p.areaUnit}
             {p.flags?.[hover] ? ` · ${p.flagLabel ?? ''}` : ''}
             {p.extra ? ` · ${p.extra(hover)}` : ''}

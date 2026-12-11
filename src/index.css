@@ -79,6 +79,8 @@ button, select, input { font: inherit; }
 .seg button { flex: 1; background: #151a2c; color: #cfd4e4; border: 1px solid #2a3150; border-radius: 8px; padding: 8px; cursor: pointer; font-size: 13px; }
 .seg button.active.tx { border-color: #ffcc4d; background: #2d2610; }
 .seg button.active.rx { border-color: #00e5ff; background: #0d2a33; }
+.seg button.on { border-color: #ffcc4d; background: #2d2610; color: #fff3b0; }
+.seg + .timechart { margin-top: 8px; }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
 .scenarios { display: flex; flex-direction: column; gap: 6px; }
 .scenarios button { text-align: left; background: #151a2c; color: #e6e9f2; border: 1px solid #2a3150; border-radius: 8px; padding: 8px 10px; cursor: pointer; font-size: 13px; }
@@ -220,3 +222,6 @@ table.compare td.best { color: #7ff0b0; font-weight: 700; }
   .tour p { font-size: 12.5px; margin: 6px 0 8px; }
   .tour-btn { padding: 6px 9px; font-size: 13px; }
 }
+.plan-row { display: flex; gap: 8px; align-items: flex-end; margin: 10px 0; }
+.plan-row label { flex: 0 0 auto; margin: 0; }
+.plan-row button { flex: 1; margin: 0; }

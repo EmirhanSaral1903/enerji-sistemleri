@@ -2,7 +2,8 @@ import { describe, expect, test } from 'vitest'
 import { BEAM_SCENARIOS, DEFAULT_BEAM } from '../src/beam'
 import { computeHorizon } from '../src/horizon'
 import { simulateMission, type MissionInput } from '../src/mission'
-import { SAMPLE_ROUTES } from '../src/route'
+import { routeCoverage, SAMPLE_ROUTES } from '../src/route'
+import { planRoute, routeProfile } from '../src/pathfind'
 import { simulate, sizeSystem } from '../src/solar'
 import { simulateTraverse } from '../src/traverse'
 import { earthVisibility } from '../src/earth'
@@ -67,7 +68,7 @@ describe('görev takvimi', () => {
 describe('zamanlı gezinti', () => {
   const route = SAMPLE_ROUTES[0].pts
   const rim = BEAM_SCENARIOS.moon[0].tx
-  const common = { data: d, towers: [rim], route, cfg: { ...DEFAULT_BEAM, towerM: 50 }, speedKmh: 0.3, driveW: 450, idleW: 150, batteryKWh: 5, towerStorage: false }
+  const common = { data: d, towers: [rim], route, cfg: { ...DEFAULT_BEAM, towerM: 50 }, speedKmh: 0.3, driveW: 450, idleW: 150, batteryKWh: 5, towerStorage: false, terrain: false }
 
   test('kule güneşteyken gezgin rotayı tamamlar', () => {
     const r = simulateTraverse({ ...common, startMs: Date.parse('2026-12-11T12:00:00Z') })
@@ -92,6 +93,40 @@ describe('zamanlı gezinti', () => {
     const r = simulateTraverse({ ...common, startMs: Date.parse('2026-12-11T12:00:00Z'), batteryKWh: 2, speedKmh: 0.1 })
     expect(r.outcome).toBe('stranded')
     expect(r.strandedAt).not.toBeNull()
+  })
+})
+
+describe('eğime duyarlı rota', () => {
+  const route = SAMPLE_ROUTES[0].pts
+  const rim = BEAM_SCENARIOS.moon[0].tx
+  const cfg = { ...DEFAULT_BEAM, towerM: 50 }
+  const common = { data: d, towers: [rim], cfg, speedKmh: 0.3, driveW: 450, idleW: 150, batteryKWh: 5, towerStorage: false, startMs: Date.parse('2026-12-11T12:00:00Z') }
+
+  test('A* rotası eğim sınırına uyar ve kör parçalardan kaçınır', () => {
+    const straight = routeProfile(d, route)
+    expect(straight.maxSlopeDeg).toBeGreaterThan(20)
+    const plan = planRoute(d, route, { maxSlopeDeg: 15, towers: [rim], cfg })!
+    expect(plan.failedLeg).toBeNull()
+    expect(plan.profile.maxSlopeDeg).toBeLessThan(15 * 1.15)
+    expect(plan.pts[0]).toEqual(route[0])
+    expect(plan.pts[plan.pts.length - 1]).toEqual(route[route.length - 1])
+    expect(routeCoverage(d, [rim], plan.pts, cfg).coveredFrac).toBeGreaterThan(routeCoverage(d, [rim], route, cfg).coveredFrac + 0.15)
+  })
+
+  test('dik düz rotada gezgin mahsur kalır, planlanan rotada varır', () => {
+    const straight = simulateTraverse({ ...common, route })
+    expect(straight.maxSlopeDeg).toBeGreaterThan(20)
+    expect(straight.climbKWh).toBeGreaterThan(0)
+    expect(straight.outcome).toBe('stranded')
+    const plan = planRoute(d, route, { maxSlopeDeg: 15, towers: [rim], cfg })!
+    const r = simulateTraverse({ ...common, route: plan.pts })
+    expect(r.outcome).toBe('arrived')
+    expect(r.slowFactor).toBeGreaterThan(1)
+  })
+
+  test('geçilemeyen eğim sınırında bacak başarısız olur', () => {
+    const plan = planRoute(d, route, { maxSlopeDeg: 3 })!
+    expect(plan.failedLeg).not.toBeNull()
   })
 })
 

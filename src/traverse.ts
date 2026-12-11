@@ -4,6 +4,7 @@ import type { NasaData } from './data'
 import { moonGeometry, sunAltAz } from './ephemeris'
 import { computeHorizon, horizonAt } from './horizon'
 import { sampleRoute, visibleFrom } from './route'
+import { routeProfile } from './pathfind'
 
 /*
  * Zamanlı gezinti: rota boyunca ilerleyen gezginin enerji bütçesi.
@@ -13,6 +14,8 @@ import { sampleRoute, visibleFrom } from './route'
  *  - Sürüş: yük = sürüş gücü. Batarya yedek seviyesine inince ve ışın varsa durup şarj eder.
  *  - Şarj: dolana kadar bekler (bekleme gücü). Işın kesilirse bekler; batarya biterse "hayatta kalma" açığı yazılır.
  *  - Kör noktada batarya biterse gezgin mahsur kalır: ışın oraya hiç ulaşmaz.
+ * Arazi (varsayılan açık): rota 240 m LOLA yüksekliğiyle örneklenir. Yokuşta tekerlek kayması hızı düşürür
+ * (25° yokuşta %70, inişte %30 yavaşlama), tırmanış için m·g·v·sinθ / 0,5 ek güç çekilir (iniş geri kazanılmaz).
  */
 
 export interface TraverseInput {
@@ -30,6 +33,10 @@ export interface TraverseInput {
   maxRangeKm?: number
   maxDays?: number
   stepH?: number
+  /** Eğimin hız ve güce etkisi (varsayılan açık) */
+  terrain?: boolean
+  /** Gezgin kütlesi, kg (VIPER ≈ 430 kg) */
+  roverMassKg?: number
 }
 
 export type TraverseOutcome = 'arrived' | 'stranded' | 'timeout'
@@ -56,6 +63,12 @@ export interface TraverseResult {
   strandedAt: Pt | null
   /** Kulelerin görev boyunca güneş alma oranı */
   towerSun: number[]
+  /** Eğim yüzünden sürüş süresinin düz zemine göre katı */
+  slowFactor: number
+  maxSlopeDeg: number
+  climbM: number
+  /** Tırmanışa harcanan enerji, kWh */
+  climbKWh: number
 }
 
 const DEG = Math.PI / 180
@@ -78,18 +91,31 @@ export function simulateTraverse(inp: TraverseInput): TraverseResult {
     })
     return a
   })
-  // Önündeki kör parçanın uzunluğu: gezgin kör parçaya girmeden önce yetecek kadar şarj eder
-  const covered = samples.map((_, i) => rx.some((a) => a[i] > 0))
-  const blindAheadKm = new Float32Array(samples.length)
-  for (let i = samples.length - 2; i >= 0; i--) {
-    if (covered[i + 1]) blindAheadKm[i] = 0
-    else {
-      // i+1'den başlayan kör koşunun sonu
-      let j = i + 1
-      while (j < samples.length && !covered[j]) j++
-      blindAheadKm[i] = samples[Math.min(j, samples.length - 1)].distKm - samples[i].distKm
+  // Eğim: örnek başına hız çarpanı ve tırmanış gücü
+  const ns = samples.length
+  const speedF = new Float32Array(ns).fill(1)
+  const climbW = new Float32Array(ns)
+  let maxSlopeDeg = 0
+  let climbM = 0
+  if (inp.terrain !== false && ns > 1) {
+    const prof = routeProfile(inp.data, inp.route, 0.1)
+    const m = inp.roverMassKg ?? 500
+    const gMoon = 1.62
+    for (let i = 0; i < ns && i < prof.slopes.length; i++) {
+      const th = prof.slopes[i]
+      const r = Math.min(1, Math.abs(th) / 25)
+      speedF[i] = Math.max(0.25, 1 - (th > 0 ? 0.7 : 0.3) * r * r)
+      if (th > 0) climbW[i] = (m * gMoon * ((inp.speedKmh * speedF[i]) / 3.6) * Math.sin(th * DEG)) / 0.5
     }
+    maxSlopeDeg = prof.maxSlopeDeg
+    climbM = prof.climbM
   }
+  // Önündeki kör parçayı geçmek için gereken enerji: gezgin kör parçaya girmeden önce yetecek kadar şarj eder
+  const covered = samples.map((_, i) => rx.some((a) => a[i] > 0))
+  const segKWh = (i: number) =>
+    i + 1 < ns ? (((samples[i + 1].distKm - samples[i].distKm) / (inp.speedKmh * speedF[i])) * (inp.driveW + climbW[i])) / 1000 : 0
+  const blindAheadKWh = new Float32Array(ns)
+  for (let i = ns - 2; i >= 0; i--) blindAheadKWh[i] = covered[i + 1] ? 0 : segKWh(i) + blindAheadKWh[i + 1]
   const horizons = inp.towers.map((t) => computeHorizon(inp.data, t.lat, t.lon, inp.cfg.towerM))
   const towerLitCount = new Array(inp.towers.length).fill(0)
 
@@ -111,6 +137,7 @@ export function simulateTraverse(inp: TraverseInput): TraverseResult {
   let outcome: TraverseOutcome = 'timeout'
   let strandedAt: Pt | null = null
   let steps = 0
+  let climbKWh = 0
 
   for (; steps < maxSteps; steps++) {
     const t = inp.startMs + steps * stepH * 3600e3
@@ -130,12 +157,12 @@ export function simulateTraverse(inp: TraverseInput): TraverseResult {
 
     // Işının ulaştığı yerde (kule o an karanlık olsa bile) yedek seviyesinde durup şarjı bekler
     if (mode === 'drive' && e <= cap * RESERVE && covered[si] && p * 1000 < inp.driveW) mode = 'charge'
-    if (mode === 'drive' && covered[si] && blindAheadKm[si] > 0) {
-      const needKWh = ((blindAheadKm[si] / inp.speedKmh) * inp.driveW) / 1000
-      if (e < Math.min(cap * FULL, needKWh * 1.15)) mode = 'charge'
+    if (mode === 'drive' && covered[si] && blindAheadKWh[si] > 0) {
+      if (e < Math.min(cap * FULL, blindAheadKWh[si] * 1.15)) mode = 'charge'
     }
     if (mode === 'charge' && e >= cap * FULL) mode = 'drive'
-    const loadW = mode === 'drive' ? inp.driveW : inp.idleW
+    const loadW = mode === 'drive' ? inp.driveW + climbW[si] : inp.idleW
+    if (mode === 'drive') climbKWh += (climbW[si] * stepH) / 1000
     let flag = 0
     e += ((p * 1000 - loadW) * stepH) / 1000
     if (e > cap) e = cap
@@ -151,7 +178,7 @@ export function simulateTraverse(inp: TraverseInput): TraverseResult {
       mode = 'charge'
     }
     if (mode === 'drive') {
-      pos += inp.speedKmh * stepH
+      pos += inp.speedKmh * speedF[si] * stepH
       driveH += stepH
     } else if (p > 0) chargeH += stepH
     else waitDarkH += stepH
@@ -190,5 +217,9 @@ export function simulateTraverse(inp: TraverseInput): TraverseResult {
     lengthKm,
     strandedAt,
     towerSun: towerLitCount.map((c) => c / Math.max(1, steps)),
+    slowFactor: driveH > 0 && outcome === 'arrived' ? (driveH * inp.speedKmh) / lengthKm : 1,
+    maxSlopeDeg,
+    climbM,
+    climbKWh,
   }
 }

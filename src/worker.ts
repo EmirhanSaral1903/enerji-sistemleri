@@ -11,6 +11,7 @@ import { simulateTraverse, type TraverseInput } from './traverse'
 import { findLightestSystem, type MissionInput } from './mission'
 import { candidateStream, evaluateSite, rankSites, type SiteQuery, type SiteResult } from './siteFinder'
 import type { BeamConfig, Pt } from './beam'
+import { planRoute, type PlanOptions } from './pathfind'
 
 declare const self: DedicatedWorkerGlobalScope
 
@@ -43,6 +44,11 @@ self.onmessage = (e: MessageEvent<{ id: number; type: string; args: never }>) =>
       case 'traverse':
         reply(simulateTraverse({ ...(args as Omit<TraverseInput, 'data'>), data: need() }))
         break
+      case 'planRoute': {
+        const a = args as { waypoints: Pt[]; opts: PlanOptions }
+        reply(planRoute(need(), a.waypoints, a.opts))
+        break
+      }
       case 'missionFix': {
         const a = args as { base: MissionInput; p: number[]; b: number[] }
         reply(findLightestSystem(a.base, a.p, a.b))

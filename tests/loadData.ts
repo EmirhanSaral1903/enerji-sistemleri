@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { nasaDataFromBuffers, type Meta, type NasaData } from '../src/data'
+import { divinerFromBuffers, nasaDataFromBuffers, type Meta, type NasaData } from '../src/data'
 
 const DIR = join(__dirname, '..', 'public', 'data')
 const buf = (f: string) => {
@@ -19,6 +19,7 @@ export function loadTestData(): NasaData {
     { s: new Int16Array(buf('moon_dem_s.bin')), n: new Int16Array(buf('moon_dem_n.bin')) },
     { s: new Int16Array(buf('moon_demmax_s.bin')), n: new Int16Array(buf('moon_demmax_n.bin')) },
   )
+  if (meta.moonDiviner) cached.diviner = divinerFromBuffers(['ice_s', 'ice_n', 'tmax_s', 'tmax_n', 'tavg_s', 'tavg_n'].map((k) => buf(`moon_${k}.bin`)))
   return cached
 }
 

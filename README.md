@@ -50,16 +50,27 @@ kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Aray�
   hafif sistemi bul" panel ve batarya çarpanlarını tarayıp o dönemde hiç kesinti yaşamayan en hafif bileşimi önerir.
   Örnek: connecting ridge'de yıllık ortalamayla boyutlanan 10 kW'lık sistem Aralık 2026'dan itibaren güney kışında
   ~32 gün kesinti yaşar; panel × 2 ve batarya × 1,5 ile kesinti kalmaz. Grafiğe tıklayınca güneş zamanı o ana gider.
+- **Saatlik sıcaklık ve gece ısıtması:** görev takviminde yüzey sıcaklığı regolitte ~1 m derinliğe kadar ısı iletimiyle
+  saat saat hesaplanır (Ay için LRO Diviner'a uyan Hayne vd. 2017 modeli: ekvatorda öğle ~110 °C, gece sonu ~−180 °C,
+  kalıcı gölgede ~−250 °C; Mars'ta ısıl eylemsizlik 250, atmosfer kızılötesi, CO₂ buzu 148 K). Panel verimi o anki
+  sıcaklığa göre değişir; batarya kutusunu 0 °C'de tutan ısıtıcı bataryadan beslenir. "Sıcaklık ve ısıtıcı" grafiği
+  günlük sıcaklık aralığını ve ısıtıcı gücünü gösterir.
 - **Zamanlı gezinti:** gezgin rotası gerçek tarihte kat edilir. Kuleler güneşle çalışır; her kulenin kendi arazi ufkuna
   göre karanlıkta kaldığı saatlerde ışın kesilir (isteğe bağlı gece deposu). Gezgin bataryayla sürer, kör parçaya girmeden
   önce yetecek kadar şarj eder, ışın yoksa bekler. Sonuç: varış zamanı, sürüş / şarj / bekleme süreleri, en düşük
-  batarya, mahsur kalınan yer.
+  batarya, mahsur kalınan yer. Arazi eğimi hesaba katılır: yokuşta tekerlek kayması hızı düşürür (25°'de %70), 500 kg'lık
+  gezgin tırmanış için ek güç çeker.
+- **Eğime ve ışına göre rota planlama (A\*):** çizilen rotanın ara noktaları korunur, aralarındaki yol 240 m LOLA
+  yükseklik ızgarasında seçilen eğim sınırını (10–25°) aşmayacak ve kulelerin ışınının ulaştığı yerlerden geçecek
+  şekilde yeniden çizilir. Örnek: Shackleton tabanındaki rotada en dik yer 24,6° → 12°, ışın kapsaması %72 → %99;
+  düz rotada mahsur kalan gezgin planlanan rotada bataryası hiç düşmeden varır.
 - **Artemis III aday bölgeleri:** NASA'nın Ekim 2024'te açıkladığı dokuz bölge haritada ve 3D Ay'da gösterilir. Her biri
   için LRO verisiyle en aydınlık düz nokta (eğim ≤ 10°), 15 km içindeki kalıcı gölge alanı ve 50 m kuleden ışınla
   ulaşılabilen en yakın gölge hesaplanır; tek tıkla analiz ya da ışınlama senaryosu açılır. Noktalar resmi değil, açık
   kaynaklı bir sayısallaştırmadan alınan yaklaşık temsilî noktalardır. Bölgeler bileşik puana göre sıralanır:
   %40 güneş oranı, %30 Dünya'nın görünme oranı (10 m direkle, 2027'den itibaren 2 yıl), %30 ışınla ulaşılabilen
-  gölgeye yakınlık (15 km'de sıfır).
+  su buzuna yakınlık (ilk 10 cm'de kararlı buz, LRO Diviner; 15 km'de sıfır). Şu an Mons Mouton ve Nobile Kenarı 1
+  76 puanla önde; Malapert Dünya'yı hep görse de ışınla ulaşılan sığ buzu olmadığı için 62'de kalır.
 - **Dünya görünürlüğü ve iletişim:** Ay'da seçilen noktadan Dünya'nın arazi ufkunun üstünde kaldığı zaman oranı, en uzun
   iletişim kesintisi ve tarihi gösterilir. Librasyon sayesinde kutuplarda Dünya ufukta salınır; ufuk grafiğinde
   Dünya'nın izi mavi noktalarla çizilir. Görev takvimi ve zamanlı gezinti Ay tutulmalarını (Dünya gölgesi) içerir.
@@ -68,6 +79,15 @@ kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Aray�
   fırtına öncesine göre ne kadar düştüğü gösterilir (model %5,7; gerçek 645 → 22 Wh/sol, %3,4).
 - **Rehberli tur:** ilk ziyarette önerilen, üst çubuktaki ❓ Tur düğmesiyle her zaman açılabilen 8 adımlık tanıtım
   (sırt noktası, canlı güneş, görev takvimi, ışınlama, Artemis, Mars fırtınası, karşılaştırma).
+- **Su buzu ve yerinde üretim (ISRU):** kutup haritasında LRO Diviner Kutup Kaynak Ürünü'nden (Paige vd. 2010) su
+  buzunun kararlı olduğu derinlik katmanı açılır. Seçilen noktada yıllık en yüksek sıcaklık, 15 km içindeki buzlu alan,
+  en yakın buz ve buraya kurulan 50 m kuleden ışınla ulaşılan en yakın buz gösterilir. 1 kg su çıkarmanın enerjisi
+  (kazı, 373 K'e ısıtma, süblimleşme) ve elektrolizle roket yakıtına çevirme hesaplanır; ışınla gelen güçle yılda kaç ton
+  su üretilebileceği verilir. Örnek: connecting ridge'deki 50 m kuleden 2,9 km ötedeki buza (5 cm derinde) 10 kW'lık
+  lazerle 2 kW ulaşır; 1 kg su ~3,3 kWh tuttuğundan yılda ~5 ton su çıkar.
+- **Çevrimdışı çalışma (PWA):** site uygulama olarak kurulabilir. İlk açılıştan sonra kod ve veri service worker
+  önbelleğinden gelir; internet olmadan da açılır. Yükseklik haritaları fark kodlaması + gzip ile yaklaşık yarıya
+  sıkıştırılır (ilk açılış ~20 MB → ~10 MB) ve kutup haritaları küre göründükten sonra yüklenir.
 - **Arka planda hesaplama:** en iyi yeri bulma, kule önerisi, Artemis analizi, zamanlı gezinti ve görev düzeltme
   önerisi bir Web Worker'da çalışır; arayüz donmaz (en iyi yeri bulmada en uzun ana iş parçacığı görevi ~50 ms).
 - **Yan yana karşılaştırma:** analiz panelinden en fazla 6 yer (Ay ve Mars karışık) eklenir; güneş oranı, en uzun
@@ -116,6 +136,13 @@ Ay librasyonu Meeus örnek 53.a ile (Dünya altı nokta 0,1° içinde), tutulmal
 Dünya görünürlüğü yakın yüzde 1, uzak yüzde 0, Shackleton kenarında arada çıkar. 2018 fırtınasında zirve üretimi
 fırtına öncesinin %2–10'u aralığında kalmalıdır.
 
+Saatlik sıcaklık modeli Ay ekvatorunda Diviner aralığıyla (öğle 370–400 K, gece sonu 85–110 K), Jezero'da Perseverance
+MEDA aralığıyla (~170–290 K), Mars kutup kışında CO₂ donma noktasıyla test edilir. A\* rotası eğim sınırına uymalı,
+uç noktaları korumalı ve Shackleton örneğinde kapsamayı en az 15 puan artırmalıdır; dik düz rotada gezgin mahsur kalıp
+planlanan rotada varmalıdır. Veri sıkıştırma kayıpsız geri dönüşle test edilir. Diviner buz haritasında
+Shackleton tabanı soğuk tuzak (yıllık en yüksek < 110 K), kenar sırtı sıcak çıkmalı; kenar kulesinden ışınla buza
+ulaşılmalıdır.
+
 ## Çalıştırma
 
 ```sh
@@ -126,20 +153,22 @@ npm test        # fizik modülleri, görüş hattı, LRO doğrulaması (~4 s)
 
 Dil `?lang=en` / `?lang=tr` ya da sağ üstteki düğmeyle değişir.
 
-Uygulamanın kullandığı hazırlanmış veri (`public/data`, `public/textures`, ~56 MB; bunun 33 MB'ı yalnızca gerektikçe
+Uygulamanın kullandığı hazırlanmış veri (`public/data`, `public/textures`, ~58 MB; bunun 33 MB'ı yalnızca gerektikçe
 yüklenen Mars parçaları) depoda bulunur.
 Ham veriden yeniden üretmek için:
 
 ```sh
 npm run data:download   # ~374 MB, raw-data/ klasörüne
 npm run data            # raw-data/ → public/data
+npm run data:diviner    # LRO Diviner buz haritası, PDS'den akış halinde (~1,2 GB indirilir, diske yazılmaz)
 ```
 
 ## Yayınlama
 
 `main` dalına her push'ta [GitHub Actions](.github/workflows/deploy.yml) testleri çalıştırır, geçerse projeyi derleyip
 GitHub Pages'e yayınlar. three.js, React Three Fiber ve React ayrı dosyalara bölünür; uygulama kodu değiştiğinde
-tarayıcı kütüphaneleri önbellekten kullanır.
+tarayıcı kütüphaneleri önbellekten kullanır. Derleme sonunda her `.bin` için sıkıştırılmış `.bin.dz` ve service worker'ın önbellek listesi
+(`precache.json`) üretilir; `sw.js` sürümü bu listenin özetidir, yeni yayında eski önbellek silinir.
 Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite.config.ts) içindeki `base` ayarından gelir.
 
 ## Veri kaynakları (kamu malı)
@@ -152,6 +181,8 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | Ay kutup güneş görünürlüğü | [LRO LOLA AVGVISIB_85S/85N_060M](https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/extras/illumination/img/) (Mazarico vd. 2011) |
 | Mars yükseklik (4 ve 16 piksel/derece) | [MGS MOLA MEGDR](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html) |
 | Mars renk haritası | [Viking MDIM2.1 renkli mozaik](https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m) (NASA/JPL/USGS) |
+| Ay kutup su buzu ve yüzey sıcaklığı | [LRO Diviner Polar Resource Product](https://pds-geosciences.wustl.edu/lro/urn-nasa-pds-lro_diviner_derived1/data_derived_prp/) (Paige vd. 2010, *Science* 330, 479), 480 m ızgaraya işlendi |
+| Regolit ısıl özellikleri | Hayne vd. 2017, *JGR Planets* 122, 2371 (Diviner küresel regolit modeli) |
 | 2018 toz fırtınası | [NASA JPL](https://www.jpl.nasa.gov/news/opportunity-hunkers-down-during-dust-storm/), [Timeline of Opportunity](https://en.wikipedia.org/wiki/Timeline_of_Opportunity) (τ 10,8; 645 → 22 Wh/sol) |
 | Artemis III aday bölgeleri | [NASA, 28 Ekim 2024](https://www.nasa.gov/news-release/nasa-provides-update-on-artemis-iii-moon-landing-regions/) duyurusu; yaklaşık noktalar [lunar-lookout](https://github.com/manitkalr1/lunar-lookout) / Team AFUQ sayısallaştırması (MIT) |
 
@@ -174,11 +205,18 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | `src/dust2018.ts` | 2018 küresel toz fırtınası (Opportunity τ ölçümleri) |
 | `src/Tour.tsx` | Rehberli tur |
 | `src/worker.ts`, `src/workerClient.ts` | Ağır hesaplar için Web Worker ve yedekli çağrı |
-| `src/data.ts` | NASA verisini yükleme, yükseklik ve aydınlanma örnekleme |
+| `src/thermal.ts` | Regolit ısı iletimi (saatlik yüzey sıcaklığı) ve ısıtıcı gücü |
+| `src/pathfind.ts` | Eğime ve ışın kapsamasına duyarlı A\* rota planlama, rota yükseklik profili |
+| `src/isru.ts` | Diviner buz araması ve su çıkarma / elektroliz enerjisi |
+| `src/packbin.ts` | Veri sıkıştırma ön işlemi (fark + bayt ayrıştırma) |
+| `public/sw.js` | Çevrimdışı çalışma için service worker |
+| `src/data.ts` | NASA verisini yükleme (iki aşamalı), yükseklik, aydınlanma ve buz örnekleme |
 | `src/heatmap.ts` | Isı haritası |
 | `src/i18n.ts` | Türkçe / İngilizce metinler ve sayı biçimleri |
 | `tests/` | Vitest testleri (`public/data` verisini diskten okur) |
 | `scripts/prepare-data.mjs` | Ham PDS/SVS dosyalarını web'e uygun ikili dosyalara çevirir |
+| `scripts/prepare-diviner.mjs` | Diviner ürününü (kutup başına 605 MB) PDS'den akış halinde okuyup 480 m ızgaraya işler |
+| `scripts/make-icons.mjs` | PWA simgelerini bağımlılıksız üretir |
 
 ## Bilinen sınırlar
 
@@ -188,7 +226,12 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
   (panel bu oranı gösterir).
 - Mars toz iklimi gerçek bir iklim veritabanı değil, rover ölçümlerine uydurulmuş analitik bir yaklaşımdır; küresel
   toz fırtınası yılları dahil değildir (bunun için τ elle girilebilir).
-- Sıcaklık modeli kararlı durum kabul eder (zeminin ısıl ataleti yok); gece zemin sıcaklığı sabit bir tabandır.
+- Yıllık simülasyondaki sıcaklık modeli kararlı durum kabul eder ve gece zemin sıcaklığı sabit bir tabandır; ısıl
+  ataletli saatlik model yalnızca görev takviminde çalışır. Saatlik modelde zemin yataydır, çevredeki yamaçlardan gelen
+  yansıyan ışık ve kızılötesi yoktur (kalıcı gölgeler gerçekte ~25–40 K'den biraz daha sıcaktır).
+- Diviner buz haritası suyun nerede kararlı kalabileceğini gösterir, ne kadar buz olduğunu değil; su oranı varsayımdır
+  (LCROSS %5,6). Su çıkarma enerjisi kaba bir fırın modelidir (ısı geri kazanımı yok, %50 verim).
+- Rota planlama 240 m ızgarada çalışır; daha küçük kaya ve kraterler görünmez, eğim 240 m'lik ortalamadır.
 - En iyi yeri bulma kule ve kablo kütlesini hesaba katmaz; ışınlamada lazer zinciri kısa mesafede ~%20 verimle sabittir.
 - Işınlama modunda görüş hattı Ay kutuplarında 240 m, Mars'ta 3,7 km, Ay'ın geri kalanında ~7,6 km pikselli
   haritayla hesaplanır; Mars'ta ve Ay'ın kutup dışında birkaç km'lik tepe ve krater kenarları görünmez. Çok uzun
@@ -196,8 +239,7 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 - Ay efemerisi Meeus'un ana terimleriyle hesaplanır; güneş ve Dünya altı nokta ~0,1° doğrudur. Tutulmada Dünya
   gölgesi atmosfer için %2 büyütülmüş basit bir disk örtüşmesidir. Mars24 algoritması dakikalar düzeyinde doğrudur. Canlı güneş görseldir;
   yıllık enerji hesapları zamandan bağımsız istatistik simülasyonla yapılır.
-- Görev takviminde sıcaklık etkisi yıllık ortalama bir
-  çarpanla uygulanır. Gezgin her zaman sabit hızla sürer; eğim ve arazi zorluğu hesaba katılmaz.
+- Gezginin eğimdeki yavaşlaması ve tırmanış gücü basit bir kayma modelidir (gerçek tekerlek–regolit etkileşimi yok).
 - Artemis bölgelerinden Cabeus B yakınındaki zirve ve Nobile Kenarı 2, 240 m'lik kutup haritasının dışında kaldığı için
   yalnızca küresel modelle incelenebilir; Mons Mouton Platosu haritanın köşesinde olduğundan oradaki görüş hattı
   küresel yükseklik haritasıyla hesaplanır.

@@ -52,8 +52,8 @@ export function ArtemisPanel({ data, onAnalyze, onBeam, onClose }: Props) {
           'The nine candidate landing regions NASA announced in October 2024. For each, LRO data gives the best-lit flat spot (slope ≤ 10°), the permanent shadow around it, and the nearest shadow a 50 m tower can beam into.',
         )}{' '}
         {tt(
-          `Bölgeler bileşik puana göre sıralanır: güneş %${SCORE_WEIGHTS.sun * 100}, Dünya görünürlüğü (2027–2028, iletişim) %${SCORE_WEIGHTS.earth * 100}, ışınla ulaşılan gölgeye yakınlık %${SCORE_WEIGHTS.psr * 100}.`,
-          `Regions are ranked by a combined score: sun ${SCORE_WEIGHTS.sun * 100}%, Earth visibility (2027–2028, communication) ${SCORE_WEIGHTS.earth * 100}%, closeness of beam-reachable shadow ${SCORE_WEIGHTS.psr * 100}%.`,
+          `Bölgeler bileşik puana göre sıralanır: güneş %${SCORE_WEIGHTS.sun * 100}, Dünya görünürlüğü (2027–2028, iletişim) %${SCORE_WEIGHTS.earth * 100}, ışınla ulaşılan su buzuna yakınlık (LRO Diviner) %${SCORE_WEIGHTS.water * 100}.`,
+          `Regions are ranked by a combined score: sun ${SCORE_WEIGHTS.sun * 100}%, Earth visibility (2027–2028, communication) ${SCORE_WEIGHTS.earth * 100}%, closeness of beam-reachable water ice (LRO Diviner) ${SCORE_WEIGHTS.water * 100}%.`,
         )}
       </p>
 
@@ -140,10 +140,23 @@ function RegionCard({
                 tt('yakında kalıcı gölge yok', 'no permanent shadow nearby')
               )}
             </span>
+            <span>
+              ❄ {tt('Su buzu (1 m’den sığ, 15 km)', 'Water ice (shallower than 1 m, 15 km)')}: <b>{fmt(r.iceKm2, 1)} km²</b>
+              {Number.isFinite(r.reachableIceKm) && (
+                <>
+                  {' '}· <b>{fmt(r.reachableIceKm, 1)} km</b> {tt('ışınla ulaşılan buz', 'to beam-reachable ice')}
+                  {r.reachableIceDepthM > 0 ? ` (${fmt(r.reachableIceDepthM * 100)} cm ${tt('derinde', 'deep')})` : ` (${tt('yüzeyde', 'at surface')})`}
+                </>
+              )}
+            </span>
           </div>
           <div className="site-actions">
             {r.best && <button onClick={() => onAnalyze(r.best!, r.region.name, note)}>{tt('İncele', 'Analyse')}</button>}
-            {r.best && r.reachablePsr && <button onClick={() => onBeam(r.best!, r.reachablePsr!)}>⚡ {tt('Gölgeye ışınla', 'Beam into the shadow')}</button>}
+            {r.best && (r.reachableIce ?? r.reachablePsr) && (
+              <button onClick={() => onBeam(r.best!, (r.reachableIce ?? r.reachablePsr)!)}>
+                ⚡ {r.reachableIce ? tt('Buza ışınla', 'Beam to the ice') : tt('Gölgeye ışınla', 'Beam into the shadow')}
+              </button>
+            )}
           </div>
         </>
       )}

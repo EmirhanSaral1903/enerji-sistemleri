@@ -1,7 +1,8 @@
 import type { BodyId } from './bodies'
 import { marsSubsolar, moonGeometry, sunAltAz } from './ephemeris'
 import { horizonAt, type HorizonProfile } from './horizon'
-import { marsDustTau, type PanelType } from './solar'
+import { marsDustTau, panelThermal, type PanelType } from './solar'
+import { heaterWPerM2, initialTempK, marsAtmIR, Regolith } from './thermal'
 import { storm2018Tau } from './dust2018'
 
 /*
@@ -38,7 +39,27 @@ export interface MissionInput {
   /** Nominal depolama (kWh), bunun dod kadarı kullanılabilir */
   storageKWh: number
   heaterW: number
+  /**
+   * Saatlik sıcaklık modeli: regolit ısı iletimiyle yüzey sıcaklığı, ona göre panel verimi ve depolama kutusu
+   * ısıtıcısı (boxAreaM2 gerekir). Kapalıyken sabit thermalFactor ve yalnızca karanlıkta heaterW kullanılır.
+   */
+  thermal?: boolean
+  boxAreaM2?: number
   stepH?: number
+}
+
+export interface ThermalTrace {
+  /** Her adımda yüzey sıcaklığı (K) */
+  surfK: Float32Array
+  /** Her adımda ısıtıcı gücü (kW) */
+  heaterKW: Float32Array
+  minSurfK: number
+  maxSurfK: number
+  peakHeaterW: number
+  heaterKWh: number
+  /** Isıtıcının toplam tüketimdeki payı */
+  heaterShare: number
+  panelTempMaxK: number
 }
 
 export interface MissionResult {
@@ -64,6 +85,7 @@ export interface MissionResult {
   eclipseH: number
   /** Mars: o noktadaki en yüksek toz optik derinliği */
   tauMax: number
+  thermal: ThermalTrace | null
 }
 
 const DEG = Math.PI / 180
@@ -108,8 +130,8 @@ export function simulateMission(m: MissionInput): MissionResult {
     dark = 0
   }
 
-  for (let i = 0; i < n; i++) {
-    const t = m.startMs + i * stepH * 3600e3
+  /** t anında panele düşen ve yatay zemine düşen ışınım (W/m²), tutulma kaybı, atmosfer kızılötesi */
+  const illum = (t: number) => {
     let sun
     let eclipse = 1
     if (m.body === 'moon') {
@@ -123,17 +145,23 @@ export function simulateMission(m: MissionInput): MissionResult {
     else vis = Math.max(0, Math.min(1, (el - (m.horizonDeg ?? 0)) / SUN_DIAM + 0.5))
 
     let incident = 0
+    let horiz = 0
+    let lostToEclipse = false
+    let tau = 0
+    let flux = SOLAR_CONST
+    const sinE = Math.sin(el * DEG)
+    if (m.body === 'mars') {
+      const ls = (sun.ls ?? 0) * DEG
+      const r = (1.5237 * (1 - 0.0934 ** 2)) / (1 + 0.0934 * Math.cos(ls - 251 * DEG))
+      flux = SOLAR_CONST / (r * r)
+    }
     if (vis > 0) {
-      let flux = SOLAR_CONST
       let direct = flux
       let diffuseH = 0
-      const sinE = Math.sin(el * DEG)
       if (m.body === 'mars') {
         const ls = (sun.ls ?? 0) * DEG
-        const r = (1.5237 * (1 - 0.0934 ** 2)) / (1 + 0.0934 * Math.cos(ls - 251 * DEG))
-        flux = SOLAR_CONST / (r * r)
         if (el > 0) {
-          let tau =
+          tau =
             m.dust === 'sabit'
               ? (m.tau ?? 0.5) * altScale * (1 + 0.6 * Math.max(0, Math.sin(ls - Math.PI)))
               : marsDustTau(m.lat, ls) * altScale
@@ -141,7 +169,6 @@ export function simulateMission(m: MissionInput): MissionResult {
             const st = storm2018Tau(t)
             if (st !== null) tau = Math.max(tau, st * altScale)
           }
-          if (tau > tauMax) tauMax = tau
           const att = Math.exp(-tau * airmass(el))
           direct = flux * att
           diffuseH = flux * sinE * (1 - att) * 0.6 * Math.exp(-0.25 * tau)
@@ -151,13 +178,72 @@ export function simulateMission(m: MissionInput): MissionResult {
       else if (m.panel === 'dikey') incident = direct * Math.cos(el * DEG) + diffuseH * 0.5
       else incident = direct + diffuseH * 0.8
       incident *= vis
+      horiz = (direct * Math.max(0, sinE) + diffuseH) * vis
       if (eclipse < 1) {
-        if (incident > 1) eclipseH += stepH * (1 - eclipse)
+        if (incident > 1) lostToEclipse = true
         incident *= eclipse
+        horiz *= eclipse
       }
     }
+    const ir = m.body === 'mars' ? marsAtmIR(flux, m.lat, sun.lat * DEG) : 0
+    return { incident, horiz, eclipse, lostToEclipse, tau, ir }
+  }
 
-    const gen = (incident * m.efficiency * m.thermalFactor * m.panelAreaM2) / 1000
+  // Saatlik sıcaklık: başlangıçtan önce ısınma dönemi (Ay 2 lunasyon, Mars 10 sol) çalıştırılır
+  const thermalOn = !!m.thermal
+  let reg: Regolith | null = null
+  if (thermalOn) {
+    const spinH = m.body === 'moon' ? 59 * 24 : 10 * 24.66
+    let hs = 0
+    let irs = 0
+    let k = 0
+    for (let h = spinH; h > 0; h -= 6) {
+      const r = illum(m.startMs - h * 3600e3)
+      hs += r.horiz
+      irs += r.ir
+      k++
+    }
+    reg = new Regolith(m.body, initialTempK(m.body, hs / k, irs / k))
+    for (let h = spinH; h > 0; h -= stepH) {
+      const r = illum(m.startMs - h * 3600e3)
+      reg.step(r.horiz, r.ir, stepH * 3600)
+    }
+  }
+  const surfK = thermalOn ? new Float32Array(n) : null
+  const heaterKW = thermalOn ? new Float32Array(n) : null
+  let minSurfK = Infinity
+  let maxSurfK = 0
+  let peakHeaterW = 0
+  let heaterKWh = 0
+  let needKWh = 0
+  let panelTempMaxK = 0
+
+  for (let i = 0; i < n; i++) {
+    const t = m.startMs + i * stepH * 3600e3
+    const L = illum(t)
+    let incident = L.incident
+    if (L.tau > tauMax) tauMax = L.tau
+    if (L.lostToEclipse) eclipseH += stepH * (1 - L.eclipse)
+
+    let thermalFactor = m.thermalFactor
+    let heaterW = 0
+    if (reg) {
+      const Ts = reg.step(L.horiz, L.ir, stepH * 3600)
+      surfK![i] = Ts
+      if (Ts < minSurfK) minSurfK = Ts
+      if (Ts > maxSurfK) maxSurfK = Ts
+      if (incident > 1) {
+        const pt = panelThermal(m.body, incident, m.efficiency, Ts)
+        thermalFactor = pt.k
+        if (pt.T > panelTempMaxK) panelTempMaxK = pt.T
+      }
+      heaterW = (m.boxAreaM2 ?? 0) * heaterWPerM2(m.body, Ts, reg.shallowK)
+      heaterKW![i] = heaterW / 1000
+      if (heaterW > peakHeaterW) peakHeaterW = heaterW
+      heaterKWh += (heaterW / 1000) * stepH
+    }
+
+    const gen = (incident * m.efficiency * thermalFactor * m.panelAreaM2) / 1000
     genKW[i] = gen
     genSum += gen
     const isDark = incident <= 1
@@ -170,7 +256,8 @@ export function simulateMission(m: MissionInput): MissionResult {
     }
 
     // Enerji dengesi: fazla üretim bataryaya (gidiş-dönüş kaybıyla), eksik bataryadan
-    const need = m.loadKW + (isDark ? m.heaterW / 1000 : 0)
+    const need = m.loadKW + (reg ? heaterW / 1000 : isDark ? m.heaterW / 1000 : 0)
+    needKWh += need * stepH
     const net = gen - need
     if (net >= 0) e = Math.min(usableKWh, e + net * stepH * ROUND_TRIP)
     else {
@@ -209,6 +296,10 @@ export function simulateMission(m: MissionInput): MissionResult {
     meanGenKW: genSum / n,
     eclipseH,
     tauMax,
+    thermal:
+      surfK && heaterKW
+        ? { surfK, heaterKW, minSurfK, maxSurfK, peakHeaterW, heaterKWh, heaterShare: needKWh > 0 ? heaterKWh / needKWh : 0, panelTempMaxK }
+        : null,
   }
 }
 
@@ -223,7 +314,12 @@ export function findLightestSystem(
     for (const bs of storageScales) {
       const mass = base.panelAreaM2 * ps * 2.5 + (base.storageKWh * bs * 1000) / 600
       if (best && mass >= best.massKg) continue
-      const r = simulateMission({ ...base, panelAreaM2: base.panelAreaM2 * ps, storageKWh: base.storageKWh * bs })
+      const r = simulateMission({
+        ...base,
+        panelAreaM2: base.panelAreaM2 * ps,
+        storageKWh: base.storageKWh * bs,
+        boxAreaM2: base.boxAreaM2 !== undefined ? base.boxAreaM2 * Math.pow(bs, 2 / 3) : undefined,
+      })
       if (r.unmetH === 0) best = { p: ps, b: bs, massKg: mass }
     }
   return best

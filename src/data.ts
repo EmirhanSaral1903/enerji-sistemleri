@@ -1,3 +1,4 @@
+import { elemSize, unpackBin } from './packbin'
 import type { BodyId } from './bodies'
 
 /*
@@ -10,6 +11,8 @@ export interface Meta {
   elev: { width: number; height: number }
   moonIllum: { size: number; pixelM: number; centerPix: number; radiusKm: number; minAbsLat: number }
   moonPolarDem?: { size: number; pixelM: number; centerPix: number }
+  /** LRO Diviner kutup kaynak ürünü, moonIllum ızgarasının 2×2 blokları (480 m) */
+  moonDiviner?: { size: number; pixelM: number }
   /** Mars 16 piksel/derece yükseklik, 15° parçalar halinde (isteğe bağlı) */
   mars16?: { ppd: number; tileDeg: number; width: number; height: number; tile: number; rows: number; cols: number }
 }
@@ -24,20 +27,52 @@ export interface NasaData {
   polarDemMax: { s: Int16Array; n: Int16Array } | null
   /** Yüklenmiş Mars 16 piksel/derece parçaları ("satır_sütun" → yükseklik) */
   marsTiles: Map<string, Int16Array>
+  /**
+   * LRO Diviner (Paige vd. 2010): buzun kararlı olduğu derinlik (0–250 cm, 254 = kalıcı buz yok, 255 = veri yok),
+   * yıllık en yüksek ve ortalama yüzey sıcaklığı (K). Yoksa null.
+   */
+  diviner?: DivinerData | null
+}
+
+export interface DivinerData {
+  ice: { s: Uint8Array; n: Uint8Array }
+  tmax: { s: Uint8Array; n: Uint8Array }
+  tavg: { s: Uint8Array; n: Uint8Array }
 }
 
 const DEG = Math.PI / 180
 /** Vite taban yolu: geliştirmede '/', GitHub Pages'te '/enerji-sistemleri/' */
 const BASE = import.meta.env?.BASE_URL ?? '/'
 
-async function bin(url: string): Promise<ArrayBuffer> {
+async function rawBin(url: string): Promise<ArrayBuffer> {
   const r = await fetch(url)
   const type = r.headers.get('content-type') ?? ''
   if (!r.ok || type.includes('text/html')) throw new Error(`${url} bulunamadı`)
   return r.arrayBuffer()
 }
 
+/** Yayında önce sıkıştırılmış .dz sürümü denenir (packbin.ts), olmazsa ham dosya */
+async function bin(url: string): Promise<ArrayBuffer> {
+  if (import.meta.env?.PROD && typeof DecompressionStream !== 'undefined') {
+    try {
+      const r = await fetch(url + '.dz')
+      const type = r.headers.get('content-type') ?? ''
+      if (r.ok && r.body && !type.includes('text/html')) {
+        const packed = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+        return unpackBin(packed, elemSize(url))
+      }
+    } catch {
+      // ham dosyaya dön
+    }
+  }
+  return rawBin(url)
+}
+
 let cache: Promise<NasaData> | null = null
+/**
+ * Açılış için gereken temel veri: küresel yükseklik haritaları ve kutup aydınlanması (~7 MB ham).
+ * Kutup yükseklik haritaları ve Diviner buz haritası (loadPolarData) ilk ekrandan sonra yüklenir.
+ */
 export function loadNasaData(): Promise<NasaData> {
   cache ??= (async () => {
     const metaRes = await fetch(`${BASE}data/meta.json`)
@@ -49,6 +84,16 @@ export function loadNasaData(): Promise<NasaData> {
       bin(`${BASE}data/moon_illum_s.bin`),
       bin(`${BASE}data/moon_illum_n.bin`),
     ])
+    return nasaDataFromBuffers(meta, { moon, mars, s, n }, null, null)
+  })()
+  return cache
+}
+
+let polarCache: Promise<NasaData> | null = null
+/** Temel verinin üstüne kutup yükseklik haritalarını (~13 MB ham) ve Diviner buz haritasını ekler (yeni nesne döner) */
+export function loadPolarData(base: NasaData): Promise<NasaData> {
+  polarCache ??= (async () => {
+    const meta = base.meta
     let polarDem: NasaData['polarDem'] = null
     let polarDemMax: NasaData['polarDemMax'] = null
     if (meta.moonPolarDem) {
@@ -65,9 +110,19 @@ export function loadNasaData(): Promise<NasaData> {
         console.warn('Kutup yükseklik haritası yüklenemedi:', e)
       }
     }
-    return nasaDataFromBuffers(meta, { moon, mars, s, n }, polarDem, polarDemMax)
+    const out: NasaData = { ...base, polarDem, polarDemMax }
+    if (meta.moonDiviner) {
+      try {
+        const names = ['ice_s', 'ice_n', 'tmax_s', 'tmax_n', 'tavg_s', 'tavg_n']
+        const b = await Promise.all(names.map((k) => bin(`${BASE}data/moon_${k}.bin`)))
+        out.diviner = divinerFromBuffers(b)
+      } catch (e) {
+        console.warn('Diviner buz haritası yüklenemedi:', e)
+      }
+    }
+    return out
   })()
-  return cache
+  return polarCache
 }
 
 /** Ham ikili dosyalardan NasaData kurar (testler dosyaları diskten okuyup bunu kullanır) */
@@ -85,6 +140,47 @@ export function nasaDataFromBuffers(
     polarDemMax,
     marsTiles: new Map(),
   }
+}
+
+/** Sırasıyla ice_s, ice_n, tmax_s, tmax_n, tavg_s, tavg_n */
+export function divinerFromBuffers(b: ArrayBuffer[]): DivinerData {
+  const u = (i: number) => new Uint8Array(b[i])
+  return { ice: { s: u(0), n: u(1) }, tmax: { s: u(2), n: u(3) }, tavg: { s: u(4), n: u(5) } }
+}
+
+export interface IceSample {
+  /** Buzun kararlı olduğu derinlik (m), kalıcı buz yoksa null */
+  iceDepthM: number | null
+  tmaxK: number
+  tavgK: number
+}
+
+/** Diviner hücresi (480 m) indeksleri; kapsama dışında null */
+export function divinerCell(d: NasaData, lat: number, lon: number): { pole: 's' | 'n'; l: number; s: number; i: number } | null {
+  const m = d.meta.moonDiviner
+  if (!m || !d.diviner) return null
+  const im = d.meta.moonIllum
+  if (Math.abs(lat) < 80) return null
+  const south = lat < 0
+  const R = im.radiusKm * 1000
+  const rho = (2 * R * Math.tan(Math.PI / 4 + ((south ? lat : -lat) * DEG) / 2)) / im.pixelM
+  const line = south ? im.centerPix - rho * Math.cos(lon * DEG) : im.centerPix + rho * Math.cos(lon * DEG)
+  const samp = im.centerPix + rho * Math.sin(lon * DEG)
+  const l = Math.round(line) >> 1
+  const s = Math.round(samp) >> 1
+  if (l < 0 || s < 0 || l >= m.size || s >= m.size || line < -0.5 || samp < -0.5) return null
+  return { pole: south ? 's' : 'n', l, s, i: l * m.size + s }
+}
+
+/** LRO Diviner: o noktadaki buz derinliği ve yüzey sıcaklıkları */
+export function sampleIce(d: NasaData, lat: number, lon: number): IceSample | null {
+  const c = divinerCell(d, lat, lon)
+  if (!c) return null
+  const dv = d.diviner!
+  const tmax = dv.tmax[c.pole][c.i]
+  if (!tmax) return null
+  const v = dv.ice[c.pole][c.i]
+  return { iceDepthM: v <= 250 ? v / 100 : null, tmaxK: tmax, tavgK: dv.tavg[c.pole][c.i] }
 }
 
 /* --- Mars 16 piksel/derece parçaları --- */

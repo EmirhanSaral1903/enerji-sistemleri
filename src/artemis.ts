@@ -4,6 +4,7 @@ import type { NasaData } from './data'
 import { earthVisibility } from './earth'
 import { computeHorizon } from './horizon'
 import { tt } from './i18n'
+import { surveyIce } from './isru'
 
 /*
  * Artemis III aday iniş bölgeleri (NASA, 28 Ekim 2024). NASA bölgeleri yalnızca harita üzerinde sınır olarak
@@ -48,17 +49,23 @@ export interface RegionAnalysis {
   /** 2027–2028 boyunca Dünya'nın (10 m direkten) görünme oranı ve en uzun iletişim kesintisi */
   earthFraction: number
   earthOutageH: number
-  /** 0..1 bileşik puan: güneş %40, Dünya görünürlüğü %30, ışınla ulaşılan gölgeye yakınlık %30 */
+  /** LRO Diviner: 15 km içinde buzun 1 m'den sığda kararlı olduğu alan ve 50 m kuleden ışınla ulaşılan en yakın buz */
+  iceKm2: number
+  reachableIce: Pt | null
+  reachableIceKm: number
+  reachableIceDepthM: number
+  /** 0..1 bileşik puan: güneş %40, Dünya görünürlüğü %30, ışınla ulaşılan suya yakınlık %30 */
   score: number
 }
 
-/** Bileşik puan ağırlıkları */
-export const SCORE_WEIGHTS = { sun: 0.4, earth: 0.3, psr: 0.3 }
+/** Bileşik puan ağırlıkları; su ölçütü Diviner buz haritası varsa buza, yoksa kalıcı gölgeye uzaklıktır */
+export const SCORE_WEIGHTS = { sun: 0.4, earth: 0.3, water: 0.3 }
 const EARTH_START = Date.UTC(2027, 0, 1)
 
 function scoreOf(a: RegionAnalysis): number {
-  const psr = Number.isFinite(a.reachablePsrKm) ? Math.max(0, 1 - a.reachablePsrKm / 15) : 0
-  return SCORE_WEIGHTS.sun * a.bestSun + SCORE_WEIGHTS.earth * a.earthFraction + SCORE_WEIGHTS.psr * psr
+  const km = a.iceKm2 > 0 || Number.isFinite(a.reachableIceKm) ? a.reachableIceKm : a.reachablePsrKm
+  const water = Number.isFinite(km) ? Math.max(0, 1 - km / 15) : 0
+  return SCORE_WEIGHTS.sun * a.bestSun + SCORE_WEIGHTS.earth * a.earthFraction + SCORE_WEIGHTS.water * water
 }
 
 const DEG = Math.PI / 180
@@ -99,6 +106,10 @@ export function analyzeRegion(d: NasaData, region: ArtemisRegion, opts: { search
     reachablePsrKm: Infinity,
     earthFraction: 0,
     earthOutageH: 0,
+    iceKm2: 0,
+    reachableIce: null,
+    reachableIceKm: Infinity,
+    reachableIceDepthM: 0,
     score: 0,
   }
   const c = pixel(d, region.pt)
@@ -148,6 +159,15 @@ export function analyzeRegion(d: NasaData, region: ArtemisRegion, opts: { search
     const ev = earthVisibility(out.best.lat, out.best.lon, h, EARTH_START, 730, 3)
     out.earthFraction = ev.fraction
     out.earthOutageH = ev.longestOutage?.hours ?? 0
+    const ice = d.diviner ? surveyIce(d, out.best, { radiusKm: opts.psrKm ?? 15, cfg: { ...DEFAULT_BEAM, towerM: opts.towerM ?? 50 } }) : null
+    if (ice) {
+      out.iceKm2 = ice.iceKm2
+      if (ice.nearestReachable) {
+        out.reachableIce = ice.nearestReachable.pt
+        out.reachableIceKm = ice.nearestReachable.km
+        out.reachableIceDepthM = ice.nearestReachable.depthM
+      }
+    }
   }
 
   // Kalıcı gölge (LRO görünürlüğü 0) hücreleri

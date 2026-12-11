@@ -17,6 +17,7 @@ import { simulate } from './solar'
 import { PolarMap } from './PolarMap'
 import { computeViewshed } from './horizon'
 import { SAMPLE_ROUTES, suggestTower, type RouteCoverage, type TowerSuggestion } from './route'
+import { planRoute, routeProfile, type PlannedRoute } from './pathfind'
 import { fmt, fmtLatLon, pct, tt } from './i18n'
 import { TraverseBlock } from './TraverseBlock'
 import { run } from './workerClient'
@@ -396,6 +397,26 @@ function RouteSection({ data, tx, cfg, route = [], setRoute, extraTowers = [], s
   const [suggestion, setSuggestion] = useState<TowerSuggestion | null | 'none'>(null)
   const [busy, setBusy] = useState(false)
   const towers = tx ? [tx, ...extraTowers] : extraTowers
+  // Eğime duyarlı planlama: önceki rota geri almak ve karşılaştırmak için saklanır
+  const [maxSlope, setMaxSlope] = useState(15)
+  const [planBusy, setPlanBusy] = useState(false)
+  const [plan, setPlan] = useState<{ prev: Pt[]; prevCov: number | null; prevMax: number; prevKm: number; result: PlannedRoute; pts: Pt[] } | 'fail' | null>(null)
+  const profile = useMemo(() => (route.length > 1 ? routeProfile(data, route) : null), [data, route])
+  const planNow = plan && plan !== 'fail' && plan.pts === route ? plan : null
+  const runPlan = () => {
+    if (!profile) return
+    setPlanBusy(true)
+    const opts = { maxSlopeDeg: maxSlope, towers, cfg }
+    const prev = route
+    const prevCov = coverage?.coveredFrac ?? null
+    run('planRoute', { waypoints: route, opts }, () => planRoute(data, route, opts)).then((res) => {
+      setPlanBusy(false)
+      if (!res || res.pts.length < 2) return setPlan('fail')
+      setPlan({ prev, prevCov, prevMax: profile.maxSlopeDeg, prevKm: profile.lengthKm, result: res, pts: res.pts })
+      setRoute?.(res.pts)
+      setSuggestion(null)
+    })
+  }
   const all = [...towers, ...route]
   const mid = all.length ? all.reduce((a, p) => slerp(a, p, 0.5)) : null
   const center = route.length ? slerp(route[0], route[route.length - 1], 0.5) : (tx ?? mid)
@@ -472,6 +493,55 @@ function RouteSection({ data, tx, cfg, route = [], setRoute, extraTowers = [], s
             <span>{fmt(coverage.longestGapKm, 1)} km</span>
             <small>{tt('en uzun kör parça', 'longest blind stretch')} / {fmt(coverage.lengthKm, 1)} km</small>
           </div>
+          {profile && (
+            <div className="stat">
+              <span className={profile.maxSlopeDeg > 20 ? 'loss' : undefined}>{fmt(profile.maxSlopeDeg, 1)}°</span>
+              <small>{tt('en dik eğim', 'steepest slope')} · {tt('tırmanış', 'climb')} {fmt(profile.climbM)} m</small>
+            </div>
+          )}
+        </div>
+      )}
+      {route.length > 1 && !routeEdit && (
+        <div className="plan-row">
+          <label>
+            {tt('En büyük eğim', 'Max slope')}
+            <select value={maxSlope} onChange={(e) => setMaxSlope(+e.target.value)}>
+              {[10, 15, 20, 25].map((v) => (
+                <option key={v} value={v}>{v}°{v === 15 ? ' (VIPER)' : ''}</option>
+              ))}
+            </select>
+          </label>
+          <button className="primary" onClick={runPlan} disabled={planBusy}>
+            {planBusy ? tt('Planlanıyor…', 'Planning…') : `⛰ ${tt('Eğime ve ışına göre planla', 'Plan by slope and beam')}`}
+          </button>
+        </div>
+      )}
+      {plan === 'fail' && <div className="los bad">{tt('Bu noktalar arasında rota bulunamadı.', 'No route found between these points.')}</div>}
+      {planNow && (
+        <div className={planNow.result.failedLeg === null ? 'los ok' : 'los bad'}>
+          {planNow.result.failedLeg === null
+            ? tt(`✓ Rota ${maxSlope}°’den dik yerlerden kaçınacak şekilde yeniden çizildi.`, `✓ Route redrawn to avoid slopes steeper than ${maxSlope}°.`)
+            : tt(
+                `✗ ${planNow.result.failedLeg + 1}. bacakta ${maxSlope}° sınırıyla geçiş yok; o bacak düz bırakıldı. Sınırı artır ya da ara nokta ekle.`,
+                `✗ Leg ${planNow.result.failedLeg + 1} cannot be crossed within ${maxSlope}°; it was left straight. Raise the limit or add a waypoint.`,
+              )}{' '}
+          {tt('Uzunluk', 'Length')} {fmt(planNow.prevKm, 1)} → <b>{fmt(planNow.result.profile.lengthKm, 1)} km</b>, {tt('en dik', 'steepest')} {fmt(planNow.prevMax, 1)}° →{' '}
+          <b>{fmt(planNow.result.profile.maxSlopeDeg, 1)}°</b>
+          {planNow.prevCov !== null && coverage && (
+            <>
+              , {tt('kapsama', 'coverage')} {pct(planNow.prevCov)} → <b>{pct(coverage.coveredFrac)}</b>
+            </>
+          )}
+          .{' '}
+          <button
+            className="link"
+            onClick={() => {
+              setRoute?.(planNow.prev)
+              setPlan(null)
+            }}
+          >
+            {tt('Geri al', 'Undo')}
+          </button>
         </div>
       )}
       {route.length > 1 && !tx && <p className="muted">{tt('Kapsama için önce bir verici kule yerleştir.', 'Place a transmitter tower first.')}</p>}

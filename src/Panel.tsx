@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
 import type { BodyDef } from './bodies'
 import { calibrateHorizon, EARTH_ISTANBUL_KWH, moonSunTrack, PANEL_LABELS, simulate, sizeSystem, type PanelType, type SimOptions } from './solar'
-import { sampleElevation, sampleIllumination, type NasaData } from './data'
+import { sampleElevation, sampleIce, sampleIllumination, type NasaData } from './data'
+import { DEFAULT_ISRU, surveyIce, waterEnergy } from './isru'
+import { beamBudget, DEFAULT_BEAM } from './beam'
 import { PolarMap } from './PolarMap'
 import { computeHorizon, horizonAt, type HorizonProfile } from './horizon'
 import { earthAltAz, moonGeometry, sunAltAz, type SunPoint } from './ephemeris'
@@ -86,6 +88,17 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
   const earthNow = geo ? earthAltAz(geo, pick.lat, pick.lon) : null
   const earthNowHorizon = earthNow && horizon ? horizonAt(horizon, (earthNow.az * Math.PI) / 180) * (180 / Math.PI) : 0
   const dateFmt = new Intl.DateTimeFormat(getLang() === 'en' ? 'en-GB' : 'tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+  // Su buzu (LRO Diviner): noktada ve 15 km çevrede; noktaya 50 m kule kurulursa ışınla ulaşılan buz
+  const [mapLayer, setMapLayer] = useState<'illum' | 'ice'>('illum')
+  const [waterWt, setWaterWt] = useState(DEFAULT_ISRU.waterWt)
+  const iceHere = data && body.id === 'moon' ? sampleIce(data, pick.lat, pick.lon) : null
+  const survey = useMemo(
+    () => (data && body.id === 'moon' && data.diviner ? surveyIce(data, pick, { cfg: { ...DEFAULT_BEAM, towerM: 50 } }) : null),
+    [data, body.id, pick],
+  )
+  const target = survey?.nearestReachable ?? null
+  const water = target ? waterEnergy(target.depthM, target.tavgK, { ...DEFAULT_ISRU, waterWt }) : null
+  const beamKW = target ? beamBudget('moon', target.km, { ...DEFAULT_BEAM, towerM: 50 }).deliveredKW : 0
 
   return (
     <aside className="panel">
@@ -385,14 +398,87 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
 
       {data && body.id === 'moon' && Math.abs(pick.lat) >= 85 && (
         <section>
-          <h3>{tt('Kutup aydınlanma haritası', 'Polar illumination map')}</h3>
+          <h3>{mapLayer === 'ice' ? tt('Kutup su buzu haritası', 'Polar water ice map') : tt('Kutup aydınlanma haritası', 'Polar illumination map')}</h3>
+          {data.diviner && (
+            <div className="seg" style={{ marginTop: 0, marginBottom: 8 }}>
+              <button className={mapLayer === 'illum' ? 'on' : ''} onClick={() => setMapLayer('illum')}>☀ {tt('Aydınlanma', 'Illumination')}</button>
+              <button className={mapLayer === 'ice' ? 'on' : ''} onClick={() => setMapLayer('ice')}>❄ {tt('Su buzu', 'Water ice')}</button>
+            </div>
+          )}
           <PolarMap
             data={data}
             center={pick}
-            markers={[{ lat: pick.lat, lon: pick.lon, color: '#00e5ff' }]}
+            layer={mapLayer}
+            markers={[
+              { lat: pick.lat, lon: pick.lon, color: '#00e5ff' },
+              ...(mapLayer === 'ice' && target ? [{ ...target.pt, color: '#ffffff', label: tt('buz', 'ice') }] : []),
+            ]}
+            line={mapLayer === 'ice' && target ? { a: pick, b: target.pt, color: '#ffcc4d' } : null}
             onPick={onPick}
             caption={tt('tıklayarak nokta seç', 'click to pick a point')}
           />
+        </section>
+      )}
+
+      {survey && (
+        <section>
+          <h3>{tt('Su buzu ve yerinde üretim (ISRU)', 'Water ice and in-situ production (ISRU)')}</h3>
+          <p className="muted" style={{ marginTop: 0 }}>
+            {tt('Bu noktada', 'At this spot')}: {tt('yıllık en yüksek yüzey sıcaklığı', 'annual peak surface temperature')} <b>{fmt((iceHere?.tmaxK ?? 0) - 273.15)} °C</b> ({fmt(iceHere?.tmaxK ?? 0)} K) ·{' '}
+            {iceHere?.iceDepthM === null || !iceHere
+              ? tt('su buzu burada kararlı değil.', 'water ice is not stable here.')
+              : iceHere.iceDepthM === 0
+                ? tt('su buzu yüzeyde bile kararlı (soğuk tuzak).', 'water ice is stable even at the surface (cold trap).')
+                : tt(`su buzu ${fmt(iceHere.iceDepthM * 100)} cm derinlikten itibaren kararlı.`, `water ice is stable from ${fmt(iceHere.iceDepthM * 100)} cm down.`)}
+          </p>
+          <div className="stats">
+            <div className="stat">
+              <span>{fmt(survey.iceKm2)} km²</span>
+              <small>{tt('15 km içinde buzun 1 m’den sığda kararlı olduğu alan', 'area within 15 km with ice stable shallower than 1 m')} ({tt('yüzeyde', 'at surface')} {fmt(survey.surfaceIceKm2)} km²)</small>
+            </div>
+            <div className="stat">
+              <span>{survey.nearest ? `${fmt(survey.nearest.km, 1)} km` : '—'}</span>
+              <small>{tt('ilk 10 cm’de buz olan en yakın yer', 'nearest ice within the top 10 cm')}{survey.nearest && ` · ${fmt(survey.nearest.depthM * 100)} cm ${tt('derinde', 'deep')}`}</small>
+            </div>
+            <div className="stat">
+              <span>{fmt(survey.reachableIceKm2)} km²</span>
+              <small>{tt('buraya kurulan 50 m kuleden ışınla görülen buzlu alan', 'icy area seen by a 50 m tower here')}</small>
+            </div>
+            <div className="stat">
+              <span>{target ? `${fmt(target.km, 1)} km` : '—'}</span>
+              <small>{tt('ışınla ulaşılan en yakın (≤10 cm) buz', 'nearest beam-reachable ice (≤10 cm)')}{target && ` · ${fmt(target.depthM * 100)} cm, ${tt('en çok', 'max')} ${fmt(target.tmaxK)} K`}</small>
+            </div>
+          </div>
+          {water && target && (
+            <>
+              <label>
+                {tt('Regolitteki su (ağırlıkça)', 'Water in regolith (by mass)')}: <b>%{fmt(waterWt * 100, 1)}</b>
+                <input type="range" min={0.01} max={0.15} step={0.002} value={waterWt} onChange={(e) => setWaterWt(+e.target.value)} />
+              </label>
+              <table>
+                <tbody>
+                  <tr><td>{tt('1 kg su için kazılan regolit', 'Regolith dug per kg of water')}</td><td>{fmt(water.regolithKg)} kg{water.overburdenKg > 0.5 && ` + ${fmt(water.overburdenKg)} kg ${tt('örtü', 'overburden')}`}</td></tr>
+                  <tr><td>{tt('· ısıtma', '· heating')} ({fmt(target.tavgK)} → 373 K)</td><td>{fmt(water.heatKWh, 2)} kWh</td></tr>
+                  <tr><td>{tt('· süblimleşme', '· sublimation')}</td><td>{fmt(water.sublimationKWh, 2)} kWh</td></tr>
+                  <tr><td>{tt('· kazı ve taşıma', '· excavation')}</td><td>{fmt(water.excavationKWh, 3)} kWh</td></tr>
+                  <tr className="total"><td>{tt('1 kg su', '1 kg of water')}</td><td>{fmt(water.kWhPerKg, 1)} kWh</td></tr>
+                  <tr><td>{tt('Elektrolizle roket yakıtına (O₂ + H₂)', 'Electrolysed into rocket propellant (O₂ + H₂)')}</td><td>{fmt(water.withElectrolysisKWh, 1)} kWh/kg</td></tr>
+                </tbody>
+              </table>
+              <div className="los ok" style={{ marginTop: 10 }}>
+                {tt(
+                  `10 kW'lık lazerle ${fmt(target.km, 1)} km öteye ${fmt(beamKW, 2)} kW ulaşır. Bu güçle yılda yaklaşık ${fmt((beamKW * 8766) / water.kWhPerKg / 1000, 1)} ton su ya da ${fmt((beamKW * 8766) / water.withElectrolysisKWh / 1000, 1)} ton roket yakıtı üretilir.`,
+                  `A 10 kW laser delivers ${fmt(beamKW, 2)} kW over ${fmt(target.km, 1)} km. That yields about ${fmt((beamKW * 8766) / water.kWhPerKg / 1000, 1)} t of water or ${fmt((beamKW * 8766) / water.withElectrolysisKWh / 1000, 1)} t of propellant per year.`,
+                )}
+              </div>
+            </>
+          )}
+          <p className="muted">
+            {tt(
+              'Buz haritası LRO Diviner’ın ölçtüğü sıcaklıklardan hesaplanır (Paige vd. 2010): suyun milyarlarca yıl buharlaşmadan kalabileceği yerleri gösterir, ne kadar buz olduğunu değil. Miktar için LCROSS’un Cabeus’ta ölçtüğü %5,6 ± 2,9 varsayılır. Enerji: fırında 373 K’e ısıtma ve süblimleşme (%50 verim), kazı 2 kJ/kg; elektroliz %70 verim.',
+              'The ice map comes from temperatures measured by LRO Diviner (Paige et al. 2010): it shows where water could survive for billions of years, not how much is there. For quantity the 5.6 ± 2.9% LCROSS measured at Cabeus is assumed. Energy: oven heating to 373 K and sublimation (50% efficiency), excavation 2 kJ/kg; electrolysis 70% efficiency.',
+            )}
+          </p>
         </section>
       )}
 

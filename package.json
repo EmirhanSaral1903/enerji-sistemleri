@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "data": "node scripts/prepare-data.mjs raw-data public/data",
     "data:download": "sh scripts/download-data.sh",
+    "data:diviner": "node scripts/prepare-diviner.mjs s public/data && node scripts/prepare-diviner.mjs n public/data",
     "test": "vitest run"
   },
   "dependencies": {
@@ -19,6 +20,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",

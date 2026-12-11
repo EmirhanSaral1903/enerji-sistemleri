@@ -195,6 +195,12 @@ function panelTemp(body: BodyId, absorbedNet: number, groundK: number): number {
   return T
 }
 
+/** Anlık panel sıcaklığı (K) ve verim çarpanı; zemin sıcaklığı saatlik regolit modelinden gelebilir */
+export function panelThermal(body: BodyId, incident: number, efficiency: number, groundK: number): { T: number; k: number } {
+  const T = panelTemp(body, incident * (THERMAL.alpha - efficiency), groundK)
+  return { T, k: Math.max(0.5, Math.min(1.15, 1 + THERMAL.coeff * (T - THERMAL.refK))) }
+}
+
 export function horizonDip(body: BodyId, heightM: number): number {
   if (body !== 'moon' || heightM <= 0) return 0
   const R = BODIES.moon.radiusKm * 1000
@@ -377,6 +383,8 @@ export const EARTH_ISTANBUL_KWH = 4.1 // kWh/m²/gün, yatay yüzey (yaklaşık)
 export interface Sizing {
   /** Depolama kutusunu gece sıcak tutan ısıtıcı gücü (W) */
   heaterW: number
+  /** Depolama kutusunun dış yüzey alanı (m²), saatlik ısıtıcı hesabı için */
+  boxAreaM2: number
   panelAreaM2: number
   panelMassKg: number
   storageKWh: number
@@ -396,11 +404,13 @@ export function sizeSystem(loadKW: number, r: SimResult): Sizing {
   let storageKWh = (loadKW * r.longestDarkH) / dod
   const heaterW = r.longestDarkH > 0 ? boxArea(storageKWh) * r.heaterWPerM2 : 0
   storageKWh += ((heaterW / 1000) * r.longestDarkH) / dod
+  const boxAreaM2 = boxArea(storageKWh)
   const needW = loadKW * 1000 * (r.sunFraction + nightFrac / roundTrip) + (heaterW * nightFrac) / roundTrip
   const panelAreaM2 = r.meanElectric > 0.01 ? needW / r.meanElectric : Infinity
   const fissionUnits = Math.ceil(loadKW / 40)
   return {
     heaterW,
+    boxAreaM2,
     panelAreaM2,
     panelMassKg: panelAreaM2 * 2.5,
     storageKWh,

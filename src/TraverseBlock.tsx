@@ -149,6 +149,19 @@ export function TraverseBlock({ data, towers, route, cfg, sunTimeMs, onJumpTime 
         {r.towerSun.map((s, i) => `K${i + 1} ${pct(s)}`).join(' · ')}. {tt('Alınan toplam enerji', 'Total energy received')}: <b>{fmt(r.receivedKWh, 1)} kWh</b>.{' '}
         {tt('Bekleme gücü sürüş gücünün üçte biri kabul edilir.', 'Idle power is taken as a third of driving power.')}
       </p>
+      {r.maxSlopeDeg > 0 && (
+        <p className="muted" style={{ marginTop: 0 }}>
+          {tt('Arazi', 'Terrain')}: {tt('en dik eğim', 'steepest slope')} <b>{fmt(r.maxSlopeDeg, 1)}°</b>, {tt('toplam tırmanış', 'total climb')} <b>{fmt(r.climbM)} m</b>
+          {r.outcome === 'arrived' && <>, {tt('sürüş düz zemine göre', 'driving is')} <b>×{fmt(r.slowFactor, 2)}</b> {tt('uzun', 'slower than on flat ground')}</>}
+          , {tt('tırmanışa giden enerji', 'energy spent climbing')} <b>{fmt(r.climbKWh, 2)} kWh</b>.{' '}
+          {tt(
+            'Yokuşta tekerlek kayması hızı düşürür (25°’de %70); 500 kg’lık gezgin tırmanış için ek güç çeker.',
+            'Wheel slip slows the rover on slopes (70% at 25°); the 500 kg rover draws extra power to climb.',
+          )}
+          {r.maxSlopeDeg > 20 &&
+            tt(' 20°’nin üstü VIPER gibi gezginler için tehlikelidir: yukarıdan rotayı eğime göre planla.', ' Above 20° is risky for rovers such as VIPER: plan the route by slope above.')}
+        </p>
+      )}
       </div>
       )}
     </div>

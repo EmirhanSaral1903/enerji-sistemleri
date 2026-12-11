@@ -7,7 +7,7 @@ import { Planet } from './Planet'
 import { AnalysisPanel } from './Panel'
 import { PANEL_LABELS, type SimOptions } from './solar'
 import { colorScale, elevationTexture } from './textures'
-import { ensureMarsTiles, loadNasaData, sampleElevation, type NasaData } from './data'
+import { ensureMarsTiles, loadNasaData, loadPolarData, sampleElevation, type NasaData } from './data'
 import { buildHeatMap } from './heatmap'
 import { angularDistance, BEAM_SCENARIOS, DEFAULT_BEAM, lineOfSight, slerp, TECH_DEFAULTS, type BeamConfig, type BeamScenario, type Pt } from './beam'
 import { BeamPanel } from './BeamPanel'
@@ -293,8 +293,15 @@ export default function App() {
   useEffect(() => {
     loadNasaData().then(
       (d) => {
+        // Küre ve analiz temel veriyle hemen açılır; kutup haritaları arkadan gelir
         setData(d)
-        startWorker(d)
+        loadPolarData(d).then(
+          (full) => {
+            setData(full)
+            startWorker(full)
+          },
+          () => startWorker(d),
+        )
       },
       (e) => {
         console.warn('NASA verisi yüklenemedi, tahmini modele dönülüyor:', e)
@@ -309,7 +316,9 @@ export default function App() {
     if (!data) return null
     const { width, height } = data.meta.elev
     return { moon: elevationTexture(data.elev.moon, width, height), mars: elevationTexture(data.elev.mars, width, height) }
-  }, [data])
+    // Kutup verisi gelince data nesnesi değişir ama küresel yükseklik aynıdır
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.elev])
 
   // Isı haritası: panel tipi ve τ'ya göre; rakım ve kutup aydınlanması veriden gelir
   const heatPanel = focus ? opts[focus].panel : 'yatay'

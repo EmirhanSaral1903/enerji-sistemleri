@@ -38,6 +38,7 @@ export function MissionTimeline(p: Props) {
   const [scale, setScale] = useState(1)
   const [pScale, setPScale] = useState(1)
   const [storm, setStorm] = useState(false)
+  const [view, setView] = useState<'energy' | 'temp'>('energy')
   const isMars = p.body === 'mars'
 
   const storageKWh = p.size.storageKWh * scale
@@ -62,9 +63,11 @@ export function MissionTimeline(p: Props) {
       panelAreaM2: p.size.panelAreaM2,
       storageKWh,
       heaterW: p.size.heaterW,
+      thermal: true,
+      boxAreaM2: p.size.boxAreaM2 * Math.pow(scale, 2 / 3),
       stepH: isMars ? 0.5 : 1,
     }
-  }, [p.body, p.lat, p.lon, startMs, days, p.opts, p.res.thermalLoss, p.horizon, p.horizonDeg, p.elevationM, p.loadKW, p.size, storageKWh, isMars, storm])
+  }, [p.body, p.lat, p.lon, startMs, days, p.opts, p.res.thermalLoss, p.horizon, p.horizonDeg, p.elevationM, p.loadKW, p.size, storageKWh, scale, isMars, storm])
   const result = useMemo(() => (base ? simulateMission({ ...base, panelAreaM2: base.panelAreaM2 * pScale }) : null), [base, pScale])
   // Kesinti varsa: bu takvimde kesintisiz çalışan en hafif panel + batarya bileşimi (yakıt hücresi kütlesiyle)
   const [fix, setFix] = useState<{ key: unknown; p: number; b: number; massKg: number } | 'none' | null>(null)
@@ -73,7 +76,7 @@ export function MissionTimeline(p: Props) {
     if (!base) return
     setBusy(true)
     const key = base
-    const args = { base: { ...base, panelAreaM2: p.size.panelAreaM2, storageKWh: p.size.storageKWh }, p: PANEL_SCALES, b: STORAGE_SCALES }
+    const args = { base: { ...base, panelAreaM2: p.size.panelAreaM2, storageKWh: p.size.storageKWh, boxAreaM2: p.size.boxAreaM2 }, p: PANEL_SCALES, b: STORAGE_SCALES }
     run('missionFix', args, () => findLightestSystem(args.base, args.p, args.b)).then((best) => {
       setFix(best ? { ...best, key } : 'none')
       setBusy(false)
@@ -225,6 +228,31 @@ export function MissionTimeline(p: Props) {
               )}
             </p>
           )}
+          {result.thermal && (
+            <div className="seg" role="tablist" style={{ marginTop: 0 }}>
+              <button className={view === 'energy' ? 'on' : ''} onClick={() => setView('energy')}>{tt('Enerji', 'Energy')}</button>
+              <button className={view === 'temp' ? 'on' : ''} onClick={() => setView('temp')}>{tt('Sıcaklık ve ısıtıcı', 'Temperature and heater')}</button>
+            </div>
+          )}
+          {view === 'temp' && result.thermal ? (
+            <TimeChart
+              startMs={result.startMs}
+              stepH={result.stepH}
+              line={result.thermal.surfK}
+              lineRange={[Math.floor((result.thermal.minSurfK - 10) / 20) * 20, Math.ceil((result.thermal.maxSurfK + 10) / 20) * 20]}
+              lineFmt={(v) => `${fmt(v - 273.15)}°`}
+              lineBand
+              lineColor="#ff8a65"
+              lineLabel={tt('yüzey sıcaklığı (°C)', 'surface temperature (°C)')}
+              area={result.thermal.heaterKW}
+              areaColor="#64b5f6"
+              areaLabel={tt('ısıtıcı', 'heater')}
+              areaUnit="kW"
+              flags={result.short}
+              flagLabel={tt('yük karşılanamadı', 'load not met')}
+              onPickTime={p.onJumpTime}
+            />
+          ) : (
           <TimeChart
             startMs={result.startMs}
             stepH={result.stepH}
@@ -238,6 +266,40 @@ export function MissionTimeline(p: Props) {
             flagLabel={tt('yük karşılanamadı', 'load not met')}
             onPickTime={p.onJumpTime}
           />
+          )}
+          {view === 'temp' && result.thermal && (
+            <>
+              <div className="stats">
+                <div className="stat">
+                  <span>{fmt(result.thermal.minSurfK - 273.15)} … {fmt(result.thermal.maxSurfK - 273.15)} °C</span>
+                  <small>{tt('yüzey sıcaklığı aralığı', 'surface temperature range')}</small>
+                </div>
+                <div className="stat">
+                  <span>{fmt(result.thermal.peakHeaterW)} W</span>
+                  <small>{tt('en yüksek ısıtıcı gücü', 'peak heater power')}{p.size.heaterW > 0 && ` (${tt('yıllık modelde', 'annual model')} ${fmt(p.size.heaterW)} W)`}</small>
+                </div>
+                <div className="stat">
+                  <span>{fmt(result.thermal.heaterKWh)} kWh</span>
+                  <small>{tt('ısıtmaya giden enerji', 'energy spent on heating')} · {pct(result.thermal.heaterShare, 1)} {tt('toplam tüketimin', 'of consumption')}</small>
+                </div>
+                <div className="stat">
+                  <span>{fmt(result.thermal.panelTempMaxK - 273.15)} °C</span>
+                  <small>{tt('en sıcak panel', 'hottest panel')}</small>
+                </div>
+              </div>
+              <p className="muted" style={{ marginTop: 0 }}>
+                {isMars
+                  ? tt(
+                      'Yüzey sıcaklığı regolitte ısı iletimiyle saat saat hesaplanır (ısıl eylemsizlik 250, atmosferden kızılötesi; kutup kışında CO₂ buzu 148 K’de tutar). Depolama kutusu 0 °C’de tutulur; ince CO₂ atmosferi yalıtımı zayıflattığı için ısıtıcı her gece çalışır.',
+                      'Surface temperature is computed hour by hour with heat conduction in the regolith (thermal inertia 250, infrared from the atmosphere; CO₂ frost holds 148 K in polar winter). The storage box is kept at 0 °C; the thin CO₂ air weakens insulation, so the heater runs every night.',
+                    )
+                  : tt(
+                      'Yüzey sıcaklığı LRO Diviner’a uyan regolit modeliyle (Hayne vd. 2017) saat saat hesaplanır: ekvatorda öğle ~110 °C, gece sonu ~−180 °C, kalıcı gölgede −250 °C. Grafikte bant gün içi aralığı, çizgi en düşük değeri gösterir. Depolama kutusu 0 °C’de tutulur; ısıtıcı gücü bataryadan çekilir.',
+                      'Surface temperature is computed hour by hour with a regolith model matched to LRO Diviner (Hayne et al. 2017): ~110 °C at equatorial noon, ~−180 °C before dawn, −250 °C in permanent shadow. The band shows the range in each column, the line the minimum. The storage box is kept at 0 °C; heater power is drawn from the battery.',
+                    )}
+              </p>
+            </>
+          )}
           <div className="stats">
             {!isMars && (
               <div className="stat">
