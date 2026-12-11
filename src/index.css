@@ -133,3 +133,24 @@ button, select, input { font: inherit; }
 }
 .stat span.loss { color: #ff9a9a; }
 .stat span.gain { color: #7ff0b0; }
+
+/* Güneş zamanı */
+.toolbar button.sun.active { background: #4a3a10; border-color: #ffcc4d; }
+.timebar { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); background: rgba(12,15,26,.9);
+  border: 1px solid #2a3150; border-radius: 12px; padding: 8px 10px; font-size: 12px; max-width: min(760px, calc(100vw - 430px)); }
+.tb-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tb-row button, .tb-row select, .tb-row input { background: #161a2b; color: #e6e9f2; border: 1px solid #2a3150; border-radius: 6px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+.tb-row button.play { background: #ffcc4d; color: #111; border-color: #ffcc4d; font-weight: 700; min-width: 34px; }
+.tb-row input { color-scheme: dark; }
+.tb-info { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; color: #b9bfd3; }
+.tb-info .up { color: #ffcc4d; }
+.tb-info .down { color: #7f8bb0; }
+.now { margin-top: 10px; border-radius: 8px; padding: 8px 10px; font-size: 13px; border: 1px solid #2a3150; background: #151a2c; }
+.now small { display: block; color: #8c93a8; margin-top: 2px; font-size: 11px; }
+.now.lit { border-color: #6b5420; background: #2d2410; color: #ffcf7a; }
+.now.partial { border-color: #6b5420; color: #ffcf7a; }
+.now.terrain, .now.below { color: #9aa6d6; }
+@media (max-width: 760px) {
+  .timebar { left: 8px; right: 8px; transform: none; top: 104px; bottom: auto; max-width: none; }
+  .tb-row input { width: 150px; }
+}

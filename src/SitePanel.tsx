@@ -3,7 +3,7 @@ import type { NasaData } from './data'
 import type { Pt } from './beam'
 import { PolarMap, type MapMarker } from './PolarMap'
 import { runSiteSearch, SITE_TARGETS, type SearchProgress, type SiteQuery, type SiteResult } from './siteFinder'
-import { fmt, fmtHours, fmtLatLon, fmtMass, pct, tt } from './i18n'
+import { fmt, fmtHours, fmtLatLon, fmtMass, fmtMoney, pct, tt } from './i18n'
 
 export const SITE_COLORS = ['#ffcc4d', '#ff9f43', '#ff6b9a', '#b18cff', '#7fd1ff']
 const TARGET_COLOR = '#00e5ff'
@@ -17,6 +17,7 @@ interface Props {
   onShowSite: (r: SiteResult) => void
   onBeamSite: (r: SiteResult) => void
   onClose: () => void
+  costPerKg: number
 }
 
 export const DEFAULT_SITE_QUERY: SiteQuery = {
@@ -37,7 +38,7 @@ const TARGET_NAMES_EN: Record<string, string> = {
   'Whipple krateri tabanı': 'Whipple crater floor',
 }
 
-export function SitePanel({ data, query: q, setQuery, results, setResults, onShowSite, onBeamSite, onClose }: Props) {
+export function SitePanel({ data, query: q, setQuery, results, setResults, onShowSite, onBeamSite, onClose, costPerKg }: Props) {
   const [progress, setProgress] = useState<SearchProgress | null>(null)
   const cancel = useRef<(() => void) | null>(null)
   useEffect(() => () => cancel.current?.(), [])
@@ -167,7 +168,9 @@ export function SitePanel({ data, query: q, setQuery, results, setResults, onSho
                 <div className="site-head">
                   <span className="rank" style={{ background: SITE_COLORS[i] }}>{i + 1}</span>
                   <span className="coords">{fmtLatLon(r.lat, r.lon)}</span>
-                  <b className="mass">{fmtMass(r.totalMassKg)}</b>
+                  <b className="mass" title={tt('kütle · taşıma maliyeti', 'mass · delivery cost')}>
+                    {fmtMass(r.totalMassKg)} · {fmtMoney(r.totalMassKg * costPerKg)}
+                  </b>
                 </div>
                 <div className="site-facts">
                   <span>☀ {tt('güneş', 'sun')} {pct(r.visibleFraction)}</span>

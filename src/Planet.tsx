@@ -39,6 +39,22 @@ function ScreenMarker({ pos, color }: { pos: THREE.Vector3; color: string }) {
   )
 }
 
+/** Gezegenle birlikte dönen güneş ışığı: subsolar noktanın yönünden gelir */
+function SunLight({ lat, lon }: { lat: number; lon: number }) {
+  const light = useRef<THREE.DirectionalLight>(null)
+  const target = useRef<THREE.Object3D>(null)
+  useEffect(() => {
+    if (light.current && target.current) light.current.target = target.current
+  }, [])
+  const p = latLonToVec(lat, lon, 20)
+  return (
+    <>
+      <object3D ref={target} />
+      <directionalLight ref={light} position={[p.x, p.y, p.z]} intensity={3.4} />
+    </>
+  )
+}
+
 interface Props {
   body: BodyDef
   focused: boolean
@@ -52,9 +68,13 @@ interface Props {
   beam?: { tx: { lat: number; lon: number } | null; rx: { lat: number; lon: number } | null; clear: boolean | null } | null
   /** Ek işaretçiler (ör. bulunan en iyi yerler) */
   markers?: { lat: number; lon: number; color: string }[]
+  /** Yüzeyde çizgiler (ör. gezgin rotası) */
+  paths?: { pts: { lat: number; lon: number }[]; color: string }[]
+  /** Gerçek zamanlı güneş: subsolar nokta */
+  sun?: { lat: number; lon: number } | null
 }
 
-export function Planet({ body, focused, anyFocused, pick, heat, bump, targetRotY, onFocus, onPick, beam, markers }: Props) {
+export function Planet({ body, focused, anyFocused, pick, heat, bump, targetRotY, onFocus, onPick, beam, markers, sun, paths }: Props) {
   const group = useRef<THREE.Group>(null)
   const [map, setMap] = useState<THREE.Texture | null>(null)
   const [hovered, setHovered] = useState(false)
@@ -128,6 +148,12 @@ export function Planet({ body, focused, anyFocused, pick, heat, bump, targetRotY
           </mesh>
         )}
 
+        {sun && <SunLight lat={sun.lat} lon={sun.lon} />}
+        {paths?.map((p, i) =>
+          p.pts.length > 1 ? (
+            <Line key={i} points={p.pts.map((q) => latLonToVec(q.lat, q.lon, r * 1.0006))} color={p.color} lineWidth={3} />
+          ) : null,
+        )}
         {markerPos && <ScreenMarker pos={markerPos} color="#00e5ff" />}
         {txPos && <ScreenMarker pos={txPos} color="#ffcc4d" />}
         {markers?.map((m, i) => (

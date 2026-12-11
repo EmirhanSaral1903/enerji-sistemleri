@@ -75,3 +75,15 @@ export function pct(frac: number, d = 0): string {
   const v = fmt(frac * 100, d)
   return current === 'en' ? `${v}%` : `%${v}`
 }
+
+/** Para: 1,2 milyar $ · $1.2 B */
+export function fmtMoney(usd: number): string {
+  if (!Number.isFinite(usd)) return '∞'
+  const en = current === 'en'
+  if (usd >= 1e9) return en ? `$${fmt(usd / 1e9, 2)} B` : `${fmt(usd / 1e9, 2)} milyar $`
+  if (usd >= 1e6) {
+    const d = usd >= 1e8 ? 0 : 1
+    return en ? `$${fmt(usd / 1e6, d)} M` : `${fmt(usd / 1e6, d)} milyon $`
+  }
+  return en ? `$${fmt(usd / 1e3, 0)} k` : `${fmt(usd / 1e3, 0)} bin $`
+}

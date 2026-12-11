@@ -32,13 +32,27 @@ kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Aray�
   (örneğin Shackleton tabanındaki buz) seç. Sistem LRO aydınlanma haritasındaki parlak noktalardan aday çıkarır, hedefi
   göremeyenleri eler, her biri için kule yüksekliğinde ufuk profili ve 3 yıllık güneş simülasyonu yapar, panel + yakıt
   hücresi kütlesine göre ilk 5'i sıralar. Sonuçtan analiz paneline ya da hazır ışınlama senaryosuna tek tıkla geçilir.
-- **Paylaşılabilir bağlantı:** seçilen nokta, kule yüksekliği, panel tipi ve ışınlama noktaları adres satırında tutulur.
+- **Paylaşılabilir bağlantı:** seçilen nokta, kule yüksekliği, panel tipi, ışınlama noktaları, rota, ek kuleler ve
+  güneş zamanı adres satırında tutulur.
 - **Enerji ışınlama modu:** güneş alan bir noktaya verici kule, gölgedeki bir noktaya alıcı yerleştir
   - Gezegen eğriliği dahil, NASA yükseklik verisiyle görüş hattı ve arazi profili. Mars'ta ışın yolunun geçtiği
     16 piksel/derece (~3,7 km) MOLA parçaları gerektikçe yüklenir (15° parça başına ~115 KB)
   - Lazer (1070 nm) ve mikrodalga (5,8 GHz) için verim zinciri: ışın genişlemesi, yönlendirme titreşimi, Mars tozu
   - **Kapsama haritası:** kulenin görebildiği tüm alan ve kalıcı gölgedeki bölgelerin ne kadarına ulaşılabildiği
   - Hazır senaryolar: Shackleton kenarı → krater tabanı, Gale krateri, Utopia düzlüğünde ufuk sınırı
+  - **Gezgin rotası ve çoklu kule (Ay kutupları):** gezegene tıklayarak rota çiz; rota 100 m aralıkla örneklenir ve
+    kulelerin rotanın yüzde kaçını gördüğü, en uzun kör parça hesaplanır. "En iyi ek kuleyi öner", LRO'ya göre
+    zamanın en az yarısında güneş alan hücreler arasından kapsamayı en çok artıran yeri bulur. Örnek: Shackleton
+    tabanındaki 7,3 km'lik rotayı kenar kulesi %72 görür, önerilen ikinci kuleyle %100 olur.
+- **Canlı güneş ve zaman çubuğu:** gerçek tarih için güneşin altındaki nokta hesaplanır ve gezegen o anki gibi
+  aydınlatılır. Oynat / hızlandır (1 saat – 1 hafta / saniye), tarih seç, "şimdi"ye dön. Seçili noktada güneşin yüksekliği
+  ve yönü, Ay kutuplarında ise o an arazi ufkunun arkasında kalıp kalmadığı gösterilir (ufuk grafiğinde nokta olarak).
+  Ay için Meeus ortalama yörünge elemanları, Mars için NASA Mars24 algoritması (Ls, yerel ortalama ve gerçek güneş saati)
+  kullanılır.
+- **Fırlatma maliyeti:** görev tasarımında güneş sistemi, fisyon reaktörü ve Li-ion seçeneğinin yüzeye taşıma
+  maliyeti. Varsayılan Ay için ~1,2 M$/kg (NASA CLPS, IM-1), Mars için ~2,6 M$/kg (Mars 2020); kaydırıcı yeniden
+  kullanılabilir ağır roket senaryolarına (50 bin $/kg) kadar iner. En iyi yer sonuçlarında da kütleyle birlikte görünür.
+- **Paylaşım önizlemesi:** bağlantı paylaşıldığında Open Graph / Twitter kartı ([public/og.jpg](public/og.jpg)) çıkar.
 
 ## Doğrulama
 
@@ -61,6 +75,9 @@ Otomatik testler (`npm test`) bu doğrulamayı tekrarlanabilir 100 rastgele nokt
 
 Mars toz iklimi rover ölçümlerinin tipik aralıklarıyla test edilir (Spirit, Opportunity, Curiosity, Pathfinder):
 afel mevsiminde τ ≈ 0,3–0,5, perihel mevsiminde 0,7–1,3.
+
+Güneş konumu gerçek olaylarla test edilir: Curiosity (2012-08-06) ve Perseverance (2021-02-18) iniş anlarında Ls ve
+yerel saat görev kayıtlarıyla, Ay'da 2024-04-23 dolunayı ve 2024-04-08 güneş tutulması anındaki evre ve güneş altı nokta.
 
 ## Çalıştırma
 
@@ -107,6 +124,9 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | `src/siteFinder.ts` | En iyi yeri bulma: aday seçimi, değerlendirme, sıralama |
 | `src/horizon.ts` | Kutup ufuk profili ve kapsama (görüş alanı) hesabı |
 | `src/beam.ts` | Görüş hattı ve lazer / mikrodalga verim zinciri |
+| `src/route.ts` | Gezgin rotası kapsaması ve ek kule önerisi |
+| `src/ephemeris.ts` | Gerçek tarihte güneş altı nokta, güneş yüksekliği / yönü, Mars yerel saati |
+| `src/cost.ts` | Yüzeye taşıma maliyeti varsayımları |
 | `src/data.ts` | NASA verisini yükleme, yükseklik ve aydınlanma örnekleme |
 | `src/heatmap.ts` | Isı haritası |
 | `src/i18n.ts` | Türkçe / İngilizce metinler ve sayı biçimleri |
@@ -126,3 +146,8 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 - Işınlama modunda görüş hattı Ay kutuplarında 240 m, Mars'ta 3,7 km, Ay'ın geri kalanında ~7,6 km pikselli
   haritayla hesaplanır; Mars'ta ve Ay'ın kutup dışında birkaç km'lik tepe ve krater kenarları görünmez. Çok uzun
   Mars yollarında (40'tan fazla parça) küresel 15 km harita kullanılır. Kapsama haritası yalnızca Ay kutuplarında çalışır.
+- Ay efemerisi ortalama yörünge elemanlarıyla hesaplanır; libration ve küçük dönemsel terimler yok sayıldığı için
+  güneş altı nokta birkaç derece sapabilir. Mars24 algoritması dakikalar düzeyinde doğrudur. Canlı güneş görseldir;
+  yıllık enerji hesapları zamandan bağımsız istatistik simülasyonla yapılır.
+- Rota ve çoklu kule yalnızca Ay kutuplarında çalışır; kule menzili 40 km ile sınırlıdır. Maliyet yalnızca taşımayı
+  kapsar, donanım üretimi ve operasyon dahil değildir.

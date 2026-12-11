@@ -3,8 +3,10 @@ import type { BodyDef } from './bodies'
 import { calibrateHorizon, EARTH_ISTANBUL_KWH, moonSunTrack, PANEL_LABELS, simulate, sizeSystem, type PanelType, type SimOptions } from './solar'
 import { sampleElevation, sampleIllumination, type NasaData } from './data'
 import { PolarMap } from './PolarMap'
-import { computeHorizon, type HorizonProfile } from './horizon'
-import { fmt, fmtLatLon, fmtMass, getLang, pct, tt } from './i18n'
+import { computeHorizon, horizonAt, type HorizonProfile } from './horizon'
+import { sunAltAz, type SunPoint } from './ephemeris'
+import { fmt, fmtLatLon, fmtMass, fmtMoney, getLang, pct, tt } from './i18n'
+import { COST_STEPS, costNote } from './cost'
 
 interface Props {
   body: BodyDef
@@ -14,6 +16,11 @@ interface Props {
   onClose: () => void
   data: NasaData | null
   onPick: (lat: number, lon: number) => void
+  /** Yüzeye taşıma maliyeti, $/kg */
+  costPerKg: number
+  setCostPerKg: (v: number) => void
+  /** Güneş zamanı açıksa o anki subsolar nokta */
+  sunNow?: { sun: SunPoint; timeMs: number } | null
 }
 
 function fmtDuration(h: number) {
@@ -21,7 +28,7 @@ function fmtDuration(h: number) {
   return `${fmt(h / 24, 1)} ${tt('gün', 'days')}`
 }
 
-export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick }: Props) {
+export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick, sunNow, costPerKg, setCostPerKg }: Props) {
   const [loadKW, setLoadKW] = useState(10)
   const elevation = data ? sampleElevation(data, body.id, pick.lat, pick.lon) : null
   const measuredVis = data && body.id === 'moon' ? sampleIllumination(data, pick.lat, pick.lon) : null
@@ -44,6 +51,22 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
   const seasonMax = Math.max(...res.seasonal, 1)
   const earthRatio = res.dailyKWh / EARTH_ISTANBUL_KWH
   const isMars = body.id === 'mars'
+  // Güneş zamanı: bu noktada güneş şu an nerede, arazinin arkasında mı
+  const now = sunNow ? sunAltAz(sunNow.sun, pick.lat, pick.lon) : null
+  const nowHorizon = now && horizon ? horizonAt(horizon, (now.az * Math.PI) / 180) * (180 / Math.PI) : null
+  const nowState = !now
+    ? null
+    : nowHorizon !== null
+      ? now.el > nowHorizon + 0.27
+        ? 'lit'
+        : now.el > nowHorizon - 0.27
+          ? 'partial'
+          : now.el > 0
+            ? 'terrain'
+            : 'below'
+      : now.el > 0
+        ? 'lit'
+        : 'below'
   const dustLoss100 = 1 - Math.pow(1 - 0.0028, 100)
 
   return (
@@ -55,6 +78,22 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
         {fmtLatLon(pick.lat, pick.lon)}
       </div>
       {pick.note && <p className="note">{pick.note}</p>}
+
+      {now && (
+        <div className={`now ${nowState}`}>
+          {nowState === 'lit'
+            ? tt('☀ Şu an güneş görünüyor', '☀ The Sun is visible now')
+            : nowState === 'partial'
+              ? tt('🌗 Güneş diski arazinin kenarında, kısmen görünüyor', '🌗 The solar disc is partly behind terrain')
+              : nowState === 'terrain'
+                ? tt('⛰ Güneş ufkun üstünde ama arazinin arkasında: gölgede', '⛰ The Sun is above the horizon but hidden by terrain: in shadow')
+                : tt('🌑 Gece: güneş ufkun altında', '🌑 Night: the Sun is below the horizon')}
+          <small>
+            {tt('yükseklik', 'elevation')} {fmt(now.el, 2)}° · {tt('azimut', 'azimuth')} {fmt(now.az)}°
+            {nowHorizon !== null && ` · ${tt('o yönde arazi ufku', 'terrain horizon there')} ${fmt(nowHorizon, 2)}°`}
+          </small>
+        </div>
+      )}
 
       <section>
         <h3>{tt('Sistem ayarları', 'System settings')}</h3>
@@ -236,7 +275,7 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
       {horizon && (
         <section>
           <h3>{tt('Ufuk profili', 'Horizon profile')}</h3>
-          <HorizonChart horizon={horizon} lat={pick.lat} />
+          <HorizonChart horizon={horizon} lat={pick.lat} now={now} />
           <p className="muted">
             {tt(
               'Gri alan, LOLA yükseklik verisinden hesaplanan arazi siluetidir. Sarı noktalar güneşin üç yıl boyunca gökyüzündeki izidir; arazinin arkasında kalan konumlar soluk gösterilir. Güneş kutupta ufkun hemen üstünde döner, bu yüzden birkaç metrelik kule bile sonucu belirgin şekilde değiştirir.',
@@ -284,6 +323,28 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
             <tr className="alt"><td>{tt('Alternatif', 'Alternative')}: {size.fissionUnits} × {tt('40 kWe fisyon reaktörü', '40 kWe fission reactor')}</td><td>{fmtMass(size.fissionMassKg)}</td></tr>
           </tbody>
         </table>
+        <label style={{ marginTop: 14 }}>
+          {tt('Yüzeye taşıma maliyeti', 'Delivery cost to the surface')}: <b>{fmtMoney(costPerKg)}/kg</b>
+          <input
+            type="range"
+            min={0}
+            max={COST_STEPS.length - 1}
+            step={1}
+            value={Math.max(0, COST_STEPS.indexOf(costPerKg))}
+            onChange={(e) => setCostPerKg(COST_STEPS[+e.target.value])}
+          />
+        </label>
+        <table>
+          <tbody>
+            <tr className="total"><td>{tt('Güneş sistemini taşıma', 'Delivering the solar system')}</td><td>{fmtMoney((size.panelMassKg + size.rfcMassKg) * costPerKg)}</td></tr>
+            <tr className="alt"><td>{tt('Fisyon reaktörünü taşıma', 'Delivering the fission reactor')}</td><td>{fmtMoney(size.fissionMassKg * costPerKg)}</td></tr>
+            <tr><td>{tt('· yalnız Li-ion depolamayla', '· with Li-ion storage instead')}</td><td>{fmtMoney((size.panelMassKg + size.liionMassKg) * costPerKg)}</td></tr>
+          </tbody>
+        </table>
+        <p className="muted">
+          {costNote(body.id, costPerKg)}{' '}
+          {tt('Yalnızca taşıma maliyetidir; donanımın üretim maliyeti dahil değildir.', 'Delivery cost only; hardware manufacturing is not included.')}
+        </p>
         <p className="muted">
           {size.panelMassKg + size.rfcMassKg < size.fissionMassKg
             ? tt('Bu bölgede güneş sistemi nükleerden daha hafif.', 'Here a solar system is lighter than nuclear.')
@@ -295,7 +356,7 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
 }
 
 
-function HorizonChart({ horizon, lat }: { horizon: HorizonProfile; lat: number }) {
+function HorizonChart({ horizon, lat, now }: { horizon: HorizonProfile; lat: number; now?: { el: number; az: number } | null }) {
   const track = useMemo(() => moonSunTrack(lat, 1800), [lat])
   const W = 340
   const H = 150
@@ -328,8 +389,11 @@ function HorizonChart({ horizon, lat }: { horizon: HorizonProfile; lat: number }
   const stepT = maxA - minA > 8 ? 2 : 1
   for (let a = Math.ceil(minA); a <= maxA; a += stepT) ticks.push(a)
 
-  return (
-    <svg className="profile" viewBox={`0 0 ${W} ${H}`} width="100%">
+  // Sabit kısım (silüet ve 3 yıllık güneş izi) yalnızca profil değişince yeniden çizilir; güneş zamanı oynarken
+  // her karede binlerce noktayı yeniden kurmamak için
+  const staticPart = useMemo(
+    () => (
+      <>
       {ticks.map((t) => (
         <g key={t}>
           <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke={t === 0 ? '#2f3657' : '#1a1f33'} />
@@ -344,6 +408,22 @@ function HorizonChart({ horizon, lat }: { horizon: HorizonProfile; lat: number }
       {[[tt('K', 'N'), 0], [tt('D', 'E'), 90], [tt('G', 'S'), 180], [tt('B', 'W'), 270], [tt('K', 'N'), 360]].map(([l, a]) => (
         <text key={`${l}${a}`} x={x(a as number)} y={H - 6} fontSize="9" textAnchor="middle" fill="#8c93a8">{l}</text>
       ))}
+      </>
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [horizon, track],
+  )
+  const nowY = now ? Math.max(minA, Math.min(maxA, now.el)) : 0
+
+  return (
+    <svg className="profile" viewBox={`0 0 ${W} ${H}`} width="100%">
+      {staticPart}
+      {now && (
+        <g>
+          <circle cx={x(now.az)} cy={y(nowY)} r={5.5} fill={now.el > hAt(now.az) ? '#fff3b0' : 'none'} stroke="#fff3b0" strokeWidth={1.5} />
+          {now.el !== nowY && <text x={x(now.az)} y={y(nowY) + (now.el < nowY ? 14 : -8)} fontSize="9" textAnchor="middle" fill="#fff3b0">{now.el < nowY ? '▼' : '▲'}</text>}
+        </g>
+      )}
     </svg>
   )
 }

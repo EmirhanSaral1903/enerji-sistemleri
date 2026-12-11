@@ -22,12 +22,14 @@ interface Props {
   caption?: string
   /** Vericiden görünür alan katmanı (yeşil) */
   overlay?: Viewshed | null
+  /** Çoklu çizgiler (ör. gezgin rotası: kapsanan parçalar yeşil, kapsanmayanlar kırmızı) */
+  paths?: { pts: { lat: number; lon: number }[]; color: string; width?: number; dash?: boolean }[]
 }
 
 const SIZE = 300
 
 /** LRO kutup aydınlanma haritasından kesit. Tıklayınca o noktanın enlem/boylamını verir. */
-export function PolarMap({ data, center, markers, line, winPx = 500, onPick, caption, overlay }: Props) {
+export function PolarMap({ data, center, markers, line, winPx = 500, onPick, caption, overlay, paths }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const N = data.meta.moonIllum.size
   const WIN = Math.max(60, Math.min(N, Math.round(winPx)))
@@ -41,7 +43,7 @@ export function PolarMap({ data, center, markers, line, winPx = 500, onPick, cap
     return { x: ((q.samp - s0) / WIN) * SIZE, y: ((q.line - l0) / WIN) * SIZE }
   }
 
-  const key = JSON.stringify([center, markers, line, WIN, overlay ? [overlay.l0, overlay.s0, overlay.size, overlay.visibleKm2] : null])
+  const key = JSON.stringify([center, markers, line, WIN, overlay ? [overlay.l0, overlay.s0, overlay.size, overlay.visibleKm2] : null, paths])
   useEffect(() => {
     const c = ref.current
     if (!c || !p) return
@@ -97,6 +99,22 @@ export function PolarMap({ data, center, markers, line, winPx = 500, onPick, cap
         ctx.lineTo(b.x, b.y)
         ctx.stroke()
       }
+    }
+    for (const path of paths ?? []) {
+      ctx.strokeStyle = path.color
+      ctx.lineWidth = path.width ?? 3
+      ctx.setLineDash(path.dash ? [4, 3] : [])
+      ctx.beginPath()
+      let started = false
+      for (const p of path.pts) {
+        const q = toCanvas(p.lat, p.lon)
+        if (!q) continue
+        if (started) ctx.lineTo(q.x, q.y)
+        else ctx.moveTo(q.x, q.y)
+        started = true
+      }
+      ctx.stroke()
+      ctx.setLineDash([])
     }
     for (const m of markers) {
       const q = toCanvas(m.lat, m.lon)

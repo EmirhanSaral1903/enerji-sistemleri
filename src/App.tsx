@@ -12,6 +12,10 @@ import { buildHeatMap } from './heatmap'
 import { angularDistance, DEFAULT_BEAM, lineOfSight, slerp, TECH_DEFAULTS, type BeamConfig, type BeamScenario, type Pt } from './beam'
 import { BeamPanel } from './BeamPanel'
 import { getLang, setLang, tt } from './i18n'
+import { subsolarPoint } from './ephemeris'
+import { TimeBar } from './SunTime'
+import { DEFAULT_COST } from './cost'
+import { routeCoverage, type RouteCoverage } from './route'
 import { DEFAULT_SITE_QUERY, SITE_COLORS, SitePanel } from './SitePanel'
 import type { SiteQuery, SiteResult } from './siteFinder'
 
@@ -44,6 +48,9 @@ function LabelTracker({ refs }: { refs: Record<BodyId, React.RefObject<HTMLDivEl
 
 /** Paylaşılabilir bağlantı: görünüm durumu adres satırında tutulur */
 interface UrlState {
+  route?: Pt[]
+  towers?: Pt[]
+  t?: number
   body?: BodyId
   mode?: 'beam' | 'site'
   pick?: Pt
@@ -68,7 +75,12 @@ function readUrl(): UrlState {
   const panel = q.get('panel')
   const tech = q.get('tech')
   const mode = q.get('mode')
+  const t = q.get('t') ? Date.parse(q.get('t')!) : NaN
+  const ptList = (v: string | null) => (v ? v.split(';').map(parsePt).filter((p): p is Pt => !!p) : undefined)
   return {
+    route: ptList(q.get('r')),
+    towers: ptList(q.get('tw')),
+    t: Number.isFinite(t) ? t : undefined,
     body: body === 'moon' || body === 'mars' ? body : undefined,
     mode: mode === 'beam' || mode === 'site' ? mode : undefined,
     pick: parsePt(q.get('p')),
@@ -124,6 +136,32 @@ export default function App() {
   })
   const [beamNext, setBeamNext] = useState<'tx' | 'rx'>('tx')
   const [beamCfg, setBeamCfg] = useState<BeamConfig>(DEFAULT_BEAM)
+  // Gezgin rotası ve ek kuleler (Ay kutupları)
+  const [route, setRoute] = useState<Pt[]>([])
+  const [extraTowers, setExtraTowers] = useState<Pt[]>([])
+  const [routeEdit, setRouteEdit] = useState(false)
+  // Gerçek zamanlı güneş
+  const [sunMode, setSunMode] = useState(false)
+  const [timeMs, setTimeMs] = useState(() => Date.now())
+  const [playing, setPlaying] = useState(false)
+  const [speedH, setSpeedH] = useState(6)
+  useEffect(() => {
+    if (!playing) return
+    let last = performance.now()
+    let raf = 0
+    const tick = (t: number) => {
+      const dt = Math.min(0.1, (t - last) / 1000)
+      last = t
+      setTimeMs((v) => v + dt * speedH * 3600000)
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [playing, speedH])
+  const sunPoint = useMemo(() => (sunMode && focus ? subsolarPoint(focus, timeMs) : null), [sunMode, focus, timeMs])
+
+  const [costPerKg, setCostPerKg] = useState<Record<BodyId, number>>(DEFAULT_COST)
+
   const [siteMode, setSiteMode] = useState(false)
   const [siteQuery, setSiteQuery] = useState<SiteQuery>(DEFAULT_SITE_QUERY)
   const [siteResults, setSiteResults] = useState<SiteResult[]>([])
@@ -133,6 +171,10 @@ export default function App() {
   // Açılışta adres satırındaki durumu uygula
   useEffect(() => {
     const u = readUrl()
+    if (u.t !== undefined) {
+      setSunMode(true)
+      setTimeMs(u.t)
+    }
     if (!u.body) return
     // Kamera kontrolü tuval kurulunca hazır olur; o zamana kadar bekle
     const later = (fn: () => void) => {
@@ -144,6 +186,8 @@ export default function App() {
     if (u.mode === 'beam') {
       setBeamMode(true)
       setBeamPts((s) => ({ ...s, [id]: { tx: u.tx ?? null, rx: u.rx ?? null } }))
+      if (u.route) setRoute(u.route)
+      if (u.towers) setExtraTowers(u.towers)
       setBeamCfg((c) => ({
         ...c,
         ...(u.tech ? { tech: u.tech, ...TECH_DEFAULTS[u.tech] } : {}),
@@ -172,6 +216,7 @@ export default function App() {
     const q = new URLSearchParams()
     const lang = new URLSearchParams(window.location.search).get('lang')
     if (lang) q.set('lang', lang)
+    if (sunMode && !playing) q.set('t', new Date(Math.round(timeMs / 60000) * 60000).toISOString().slice(0, 16) + 'Z')
     if (focus) {
       q.set('b', focus)
       if (beamMode) {
@@ -181,6 +226,8 @@ export default function App() {
         if (rx) q.set('rx', ptStr(rx))
         q.set('tech', beamCfg.tech)
         q.set('tower', String(beamCfg.towerM))
+        if (focus === 'moon' && route.length) q.set('r', route.map(ptStr).join(';'))
+        if (focus === 'moon' && extraTowers.length) q.set('tw', extraTowers.map(ptStr).join(';'))
       } else if (siteMode) {
         q.set('mode', 'site')
       } else if (picks[focus]) {
@@ -189,10 +236,10 @@ export default function App() {
         q.set('panel', opts[focus].panel)
       }
     }
-    const str = q.toString().replace(/%2C/g, ',')
+    const str = q.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%3B/g, ';')
     const url = `${window.location.pathname}${str ? `?${str}` : ''}`
     if (url !== window.location.pathname + window.location.search) window.history.replaceState(null, '', url)
-  }, [focus, beamMode, siteMode, beamPts, beamCfg.tech, beamCfg.towerM, picks, opts])
+  }, [focus, beamMode, siteMode, beamPts, beamCfg.tech, beamCfg.towerM, picks, opts, sunMode, playing, timeMs, route, extraTowers])
 
   const [copied, setCopied] = useState(false)
   const copyLink = () => {
@@ -321,6 +368,28 @@ export default function App() {
     }
   }, [data, beamMode, focus, marsTx, marsRx])
 
+  const towers = useMemo(() => (beamPts.moon.tx ? [beamPts.moon.tx, ...extraTowers] : extraTowers), [beamPts.moon.tx, extraTowers])
+  const coverage = useMemo<RouteCoverage | null>(
+    () =>
+      focus === 'moon' && beamMode && data?.polarDem && route.length > 1 && towers.length
+        ? routeCoverage(data, towers, route, beamCfg)
+        : null,
+    [focus, beamMode, data, route, towers, beamCfg],
+  )
+  /** Rota çizgisi: kapsanan parçalar yeşil, kapsanmayanlar kırmızı */
+  const routePaths = useMemo(() => {
+    if (!coverage) return route.length > 1 ? [{ pts: route, color: '#9aa6d6' }] : []
+    const out: { pts: Pt[]; color: string }[] = []
+    const s = coverage.samples
+    for (let i = 1; i < s.length; i++) {
+      const color = s[i].by >= 0 && s[i - 1].by >= 0 ? '#3ddc84' : '#ff5252'
+      const last = out[out.length - 1]
+      if (last && last.color === color) last.pts.push(s[i].p)
+      else out.push({ pts: [s[i - 1].p, s[i].p], color })
+    }
+    return out
+  }, [coverage, route])
+
   const beamClear = useMemo(() => {
     if (!focus || !data) return null
     const { tx, rx } = beamPts[focus]
@@ -335,8 +404,8 @@ export default function App() {
     <div className="app">
       <Canvas camera={{ position: homeView().slice(0, 3) as [number, number, number], fov: 45, near: 0.0005, far: 500 }} gl={{ logarithmicDepthBuffer: true }} dpr={[1, 2]} onCreated={(s) => { if (import.meta.env.DEV) (window as unknown as { __r3f: unknown }).__r3f = s }}>
         <color attach="background" args={['#03040a']} />
-        <ambientLight intensity={0.22} />
-        <directionalLight position={[8, 3, 6]} intensity={3} />
+        <ambientLight intensity={sunPoint ? 0.07 : 0.22} />
+        <directionalLight position={[8, 3, 6]} intensity={sunPoint ? 0 : 3} />
         <Stars radius={120} depth={60} count={6000} factor={4} fade speed={0.5} />
         <Suspense fallback={null}>
           {(Object.keys(BODIES) as BodyId[]).map((id) => (
@@ -354,15 +423,21 @@ export default function App() {
                 setFocus(id)
               }}
               onPick={(lat, lon) =>
-                siteMode
+                beamMode && routeEdit && id === 'moon'
+                  ? setRoute((r) => [...r, { lat, lon }])
+                  : siteMode
                   ? setSiteQuery((q) => ({ ...q, target: { lat, lon }, pole: lat < 0 ? 's' : 'n' }))
                   : beamMode
                     ? setBeamPoint(id, beamNext, { lat, lon })
                     : applyPick(id, { lat, lon })
               }
               beam={beamMode && focus === id ? { ...beamPts[id], clear: beamClear } : null}
+              sun={focus === id ? sunPoint : null}
+              paths={beamMode && id === 'moon' && focus === 'moon' ? routePaths : undefined}
               markers={
-                siteMode && id === 'moon'
+                beamMode && id === 'moon' && extraTowers.length
+                  ? extraTowers.map((t) => ({ ...t, color: '#ff9f43' }))
+                  : siteMode && id === 'moon'
                   ? [
                       ...siteResults.map((r, i) => ({ lat: r.lat, lon: r.lon, color: SITE_COLORS[i] })),
                       ...(siteQuery.target ? [{ ...siteQuery.target, color: '#00e5ff' }] : []),
@@ -440,6 +515,16 @@ export default function App() {
             >
               ⚡ {beamMode ? tt('Işınlamadan çık', 'Exit beaming') : tt('Enerji ışınlama', 'Power beaming')}
             </button>
+            <button
+              className={sunMode ? 'active sun' : 'sun'}
+              onClick={() => {
+                setSunMode((v) => !v)
+                setPlaying(false)
+              }}
+              title={tt('Güneşin gerçek tarihteki konumunu göster', 'Show the Sun at a real date')}
+            >
+              ☀ {sunMode ? tt('Güneş zamanını kapat', 'Close sun time') : tt('Güneş zamanı', 'Sun time')}
+            </button>
             <button onClick={copyLink} title={tt('Bu görünümün bağlantısını kopyala', 'Copy a link to this view')}>
               {copied ? tt('✓ Kopyalandı', '✓ Copied') : tt('🔗 Paylaş', '🔗 Share')}
             </button>
@@ -501,14 +586,32 @@ export default function App() {
           ? tt('NASA verisi bulunamadı: tahmini model kullanılıyor (npm run data)', 'NASA data not found: using the estimated model (npm run data)')
           : tt('Veri', 'Data') + ': NASA LRO LOLA/LROC · MGS MOLA · Viking MDIM2.1 (USGS)'}
       </div>
-      {focus && beamMode && (
+      {focus && beamMode && !sunPoint && (
         <div className="hint">
-          {beamNext === 'tx' ? tt('Verici kulesinin yerine tıkla', 'Click where the transmitter tower goes') : tt('Alıcının yerine tıkla', 'Click where the receiver goes')} ·{' '}
+          {routeEdit && focus === 'moon'
+            ? tt('Gezgin rotasına ara nokta eklemek için tıkla', 'Click to add a waypoint to the rover route')
+            : beamNext === 'tx'
+              ? tt('Verici kulesinin yerine tıkla', 'Click where the transmitter tower goes')
+              : tt('Alıcının yerine tıkla', 'Click where the receiver goes')}{' '}
+          ·{' '}
           {tt('tekerlekle yüzeye kadar yakınlaşabilirsin', 'scroll to zoom down to the surface')}
         </div>
       )}
-      {focus && siteMode && <div className="hint">{tt('Hedefi değiştirmek için yüzeye ya da haritaya tıkla', 'Click the surface or the map to move the target')}</div>}
-      {focus && !beamMode && !siteMode && !pick && <div className="hint">{tt('Analiz için yüzeyde bir noktaya tıkla · sürükleyerek döndür · tekerlekle yakınlaş', 'Click a point on the surface to analyse it · drag to rotate · scroll to zoom')}</div>}
+      {focus && sunPoint && (
+        <TimeBar
+          body={focus}
+          timeMs={timeMs}
+          setTimeMs={setTimeMs}
+          playing={playing}
+          setPlaying={setPlaying}
+          speedH={speedH}
+          setSpeedH={setSpeedH}
+          sun={sunPoint}
+          pick={beamMode ? beamPts[focus].tx : siteMode ? null : pick}
+        />
+      )}
+      {focus && siteMode && !sunPoint && <div className="hint">{tt('Hedefi değiştirmek için yüzeye ya da haritaya tıkla', 'Click the surface or the map to move the target')}</div>}
+      {focus && !beamMode && !siteMode && !pick && !sunPoint && <div className="hint">{tt('Analiz için yüzeyde bir noktaya tıkla · sürükleyerek döndür · tekerlekle yakınlaş', 'Click a point on the surface to analyse it · drag to rotate · scroll to zoom')}</div>}
 
       {focusedBody && focus && beamMode && (
         <BeamPanel
@@ -521,6 +624,14 @@ export default function App() {
           cfg={beamCfg}
           setCfg={setBeamCfg}
           tileVer={tileVer}
+          route={route}
+          setRoute={setRoute}
+          extraTowers={extraTowers}
+          setExtraTowers={setExtraTowers}
+          routeEdit={routeEdit}
+          setRouteEdit={setRouteEdit}
+          coverage={coverage}
+          routePaths={routePaths}
           onPick={(lat, lon) => setBeamPoint(focus, beamNext, { lat, lon })}
           onScenario={(sc) => runScenario(focus, sc)}
           onClose={() => setBeamMode(false)}
@@ -537,6 +648,7 @@ export default function App() {
           onShowSite={(r) => showSite(r, siteResults.indexOf(r) + 1)}
           onBeamSite={beamSite}
           onClose={() => setSiteMode(false)}
+          costPerKg={costPerKg.moon}
         />
       )}
 
@@ -547,6 +659,9 @@ export default function App() {
           opts={opts[focus]}
           setOpts={(o) => setOpts(focus, o)}
           data={data}
+          sunNow={sunPoint ? { sun: sunPoint, timeMs } : null}
+          costPerKg={costPerKg[focus]}
+          setCostPerKg={(v) => setCostPerKg((c) => ({ ...c, [focus]: v }))}
           onPick={(lat, lon) => applyPick(focus, { lat, lon })}
           onClose={() => setPicks((s) => ({ ...s, [focus]: null }))}
         />

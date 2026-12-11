@@ -12,10 +12,11 @@ import {
   type LosResult,
   type Pt,
 } from './beam'
-import { marsFineCovers, sampleIllumination, type NasaData } from './data'
+import { marsFineCovers, polarPixel, sampleIllumination, type NasaData } from './data'
 import { simulate } from './solar'
 import { PolarMap } from './PolarMap'
 import { computeViewshed } from './horizon'
+import { SAMPLE_ROUTES, suggestTower, type RouteCoverage, type TowerSuggestion } from './route'
 import { fmt, fmtLatLon, pct, tt } from './i18n'
 
 interface Props {
@@ -32,6 +33,14 @@ interface Props {
   onClose: () => void
   /** Mars ayrıntılı harita parçaları yüklendikçe artar (hesapları tazelemek için) */
   tileVer?: number
+  route?: Pt[]
+  setRoute?: (r: Pt[]) => void
+  extraTowers?: Pt[]
+  setExtraTowers?: (t: Pt[]) => void
+  routeEdit?: boolean
+  setRouteEdit?: (v: boolean) => void
+  coverage?: RouteCoverage | null
+  routePaths?: { pts: Pt[]; color: string }[]
 }
 
 
@@ -52,7 +61,8 @@ function sunFraction(body: BodyDef, data: NasaData | null, p: Pt, tau: number): 
   return { value: r.sunFraction, measured: false }
 }
 
-export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPick, onScenario, onClose, tileVer = 0 }: Props) {
+export function BeamPanel(props: Props) {
+  const { body, data, tx, rx, next, setNext, cfg, setCfg, onPick, onScenario, onClose, tileVer = 0 } = props
   const isMars = body.id === 'mars'
   const los = useMemo(
     () => (data && tx && rx ? lineOfSight(data, body.id, tx, rx, cfg) : null),
@@ -270,6 +280,8 @@ export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPi
         </section>
       )}
 
+      {body.id === 'moon' && data?.polarDem && props.setRoute && <RouteSection {...props} data={data} />}
+
       <section>
         <h3>{tt('Sistem ayarları', 'System settings')}</h3>
         <label>
@@ -374,3 +386,163 @@ function Profile({ los }: { los: LosResult }) {
     </svg>
   )
 }
+
+/** Gezgin rotası ve çoklu kule: rota boyunca ışının kesintisiz ulaşıp ulaşmadığı */
+function RouteSection({ data, tx, cfg, route = [], setRoute, extraTowers = [], setExtraTowers, routeEdit, setRouteEdit, coverage, routePaths = [], onScenario }: Props & { data: NasaData }) {
+  const [suggestion, setSuggestion] = useState<TowerSuggestion | null | 'none'>(null)
+  const [busy, setBusy] = useState(false)
+  const towers = tx ? [tx, ...extraTowers] : extraTowers
+  const all = [...towers, ...route]
+  const mid = all.length ? all.reduce((a, p) => slerp(a, p, 0.5)) : null
+  const center = route.length ? slerp(route[0], route[route.length - 1], 0.5) : (tx ?? mid)
+  let spanPx = 120
+  if (center) {
+    const pc = polarPixel(data, center.lat, center.lon)
+    for (const p of all) {
+      const q = polarPixel(data, p.lat, p.lon)
+      if (pc && q && q.pole === pc.pole) spanPx = Math.max(spanPx, 2.4 * Math.max(Math.abs(q.line - pc.line), Math.abs(q.samp - pc.samp)) + 40)
+    }
+  }
+  const sug = suggestion && suggestion !== 'none' ? suggestion : null
+
+  const runSuggest = () => {
+    setBusy(true)
+    setTimeout(() => {
+      setSuggestion(suggestTower(data, towers, route, cfg) ?? 'none')
+      setBusy(false)
+    }, 20)
+  }
+
+  return (
+    <section>
+      <h3>{tt('Gezgin rotası ve çoklu kule', 'Rover route and multiple towers')}</h3>
+      <p className="muted" style={{ marginTop: 0 }}>
+        {tt(
+          'Gerçek görevde alıcı, krater tabanında buz arayan bir gezgindir. Rota boyunca ~100 m aralıkla her noktada kulelerden en az birinin ışını görüp görmediği hesaplanır.',
+          'In a real mission the receiver is a rover hunting for ice on the crater floor. Every ~100 m along the route the tool checks whether at least one tower can see it.',
+        )}
+      </p>
+      <div className="seg" style={{ marginTop: 0 }}>
+        <button className={routeEdit ? 'active rx' : ''} onClick={() => setRouteEdit?.(!routeEdit)}>
+          ✏ {routeEdit ? tt('Çizimi bitir', 'Finish drawing') : tt('Rota çiz', 'Draw route')}
+        </button>
+        <button
+          onClick={() => {
+            const r = SAMPLE_ROUTES[0]
+            setRoute?.(r.pts)
+            setSuggestion(null)
+            if (!tx) onScenario(BEAM_SCENARIOS.moon[0])
+          }}
+        >
+          {tt('Örnek', 'Example')}: {tt(...SAMPLE_ROUTES[0].name)}
+        </button>
+        <button
+          onClick={() => {
+            setRoute?.([])
+            setExtraTowers?.([])
+            setSuggestion(null)
+          }}
+          disabled={!route.length && !extraTowers.length}
+        >
+          {tt('Temizle', 'Clear')}
+        </button>
+      </div>
+      {routeEdit && (
+        <div className="muted" style={{ marginTop: 6 }}>
+          {tt('Gezegene ya da aşağıdaki haritaya tıklayarak ara nokta ekle', 'Click the planet or the map below to add waypoints')} ({route.length})
+          {route.length > 0 && (
+            <button className="link" onClick={() => setRoute?.(route.slice(0, -1))}>
+              {tt('son noktayı sil', 'undo last point')}
+            </button>
+          )}
+        </div>
+      )}
+
+      {coverage && (
+        <div className="stats" style={{ marginTop: 10 }}>
+          <div className="stat">
+            <span>{pct(coverage.coveredFrac)}</span>
+            <small>{tt('rotanın ışın alan kısmı', 'share of route reached')}</small>
+          </div>
+          <div className="stat">
+            <span>{fmt(coverage.longestGapKm, 1)} km</span>
+            <small>{tt('en uzun kör parça', 'longest blind stretch')} / {fmt(coverage.lengthKm, 1)} km</small>
+          </div>
+        </div>
+      )}
+      {route.length > 1 && !tx && <p className="muted">{tt('Kapsama için önce bir verici kule yerleştir.', 'Place a transmitter tower first.')}</p>}
+
+      {towers.length > 0 && route.length > 1 && (
+        <table>
+          <tbody>
+            {towers.map((t, i) => (
+              <tr key={`${t.lat},${t.lon}`}>
+                <td>
+                  <span className="dot" style={{ background: i === 0 ? TX_COLOR : EXTRA_COLOR }} /> {tt('Kule', 'Tower')} {i + 1}
+                  {i === 0 && <span className="sub"> {tt('verici', 'transmitter')}</span>}
+                  {coverage && <div className="sub">{tt('rota örneklerinin', 'reaches')} {pct(coverage.samples.filter((s) => s.by === i).length / Math.max(1, coverage.samples.length))}{tt("'ine ilk ulaşan", ' of route samples first')}</div>}
+                </td>
+                <td>
+                  {fmtLatLon(t.lat, t.lon)}
+                  {i > 0 && (
+                    <button className="link" onClick={() => setExtraTowers?.(extraTowers.filter((_, k) => k !== i - 1))}>
+                      ✕
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {coverage && coverage.coveredFrac < 0.999 && (
+        <button className="primary" style={{ marginTop: 10 }} onClick={runSuggest} disabled={busy}>
+          {busy ? tt('Aranıyor…', 'Searching…') : tt('En iyi ek kuleyi öner', 'Suggest the best extra tower')}
+        </button>
+      )}
+      {suggestion === 'none' && (
+        <div className="los bad" style={{ marginTop: 10 }}>
+          {tt('40 km içinde kör parçaları gören, güneş alan bir yer bulunamadı.', 'No sunlit spot within 40 km sees the blind stretches.')}
+        </div>
+      )}
+      {sug && (
+        <div className="los ok" style={{ marginTop: 10 }}>
+          {tt('Öneri', 'Suggestion')}: {fmtLatLon(sug.pt.lat, sug.pt.lon)} · {tt('güneş', 'sun')} {pct(sug.sunFraction)} (LRO)
+          <br />
+          {tt('Kapsama', 'Coverage')} {pct(coverage?.coveredFrac ?? 0)} → <b>{pct(sug.coverage.coveredFrac)}</b>
+          <div style={{ marginTop: 6 }}>
+            <button
+              className="link"
+              style={{ marginLeft: 0 }}
+              onClick={() => {
+                setExtraTowers?.([...extraTowers, sug.pt])
+                setSuggestion(null)
+              }}
+            >
+              {tt('Bu kuleyi ekle', 'Add this tower')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {center && (route.length > 0 || routeEdit) && (
+        <PolarMap
+          data={data}
+          center={center}
+          winPx={Math.min(1260, spanPx)}
+          markers={[
+            ...towers.map((t, i) => ({ ...t, color: i === 0 ? TX_COLOR : EXTRA_COLOR, label: `K${i + 1}` })),
+            ...(sug ? [{ ...sug.pt, color: '#ffffff', label: tt('öneri', 'suggested') }] : []),
+            ...(routeEdit ? route.map((p, i) => ({ ...p, color: '#9aa6d6', label: String(i + 1) })) : []),
+          ]}
+          paths={routePaths.map((p) => ({ ...p, width: 4 }))}
+          onPick={(lat, lon) => routeEdit && setRoute?.([...route, { lat, lon }])}
+          caption={tt('yeşil = ışın ulaşıyor, kırmızı = kör parça', 'green = beam reaches, red = blind')}
+        />
+      )}
+    </section>
+  )
+}
+
+const EXTRA_COLOR = '#ff9f43'
