@@ -1,5 +1,6 @@
 import { BODIES, type BodyId } from './bodies'
 import { sampleTerrain, type NasaData } from './data'
+import { fmt, tt } from './i18n'
 
 /*
  * Kablosuz enerji ışınlama modeli
@@ -124,10 +125,12 @@ export function lineOfSight(d: NasaData, body: BodyId, tx: Pt, rx: Pt, cfg: Beam
     profile.push({ distKm: (R * th) / 1000, terrainM, rayM })
     if (i > 0 && i < n) {
       const c = rayM - terrainM
-      // Uçlara 500 m'den yakın örnekler kule/direk dibini ölçer, raporlanan boşluğa katılmaz
+      // Uçlara 500 m'den yakın örnekler kule/direk dibini ölçer, raporlanan boşluğa katılmaz.
+      // Bir yükseklik hücresinden (240 m) yakın engeller ise çözünürlük altıdır: kule hücre içinde
+      // birkaç metre kaydırılarak aşılabilir, engel sayılmaz.
       const fromEnd = Math.min(R * th, R * (theta - th))
       if (fromEnd > 500 && c < minClearanceM) minClearanceM = c
-      if (c < 0 && blockedAtKm === null) blockedAtKm = (R * th) / 1000
+      if (c < 0 && fromEnd > 250 && blockedAtKm === null) blockedAtKm = (R * th) / 1000
     }
   }
 
@@ -172,22 +175,22 @@ export function beamBudget(body: BodyId, distanceKm: number, cfg: BeamConfig): B
     const a = cfg.rxSizeM / 2
     const capture = 1 - Math.exp((-2 * a * a) / (wEff * wEff))
     spotDiameterM = 2 * wEff
-    stages.push({ name: 'Elektrik → lazer', eff: 0.4, note: 'fiber lazer' })
-    stages.push({ name: 'Işının alıcıya düşen kısmı', eff: capture, note: `ışın lekesi ≈ ${spotDiameterM.toFixed(2)} m` })
+    stages.push({ name: tt('Elektrik → lazer', 'Electricity → laser'), eff: 0.4, note: tt('fiber lazer', 'fibre laser') })
+    stages.push({ name: tt('Işının alıcıya düşen kısmı', 'Fraction of beam on receiver'), eff: capture, note: `${tt('ışın lekesi', 'spot')} ≈ ${fmt(spotDiameterM, 2)} m` })
     if (body === 'mars') {
       const atm = Math.exp((-cfg.tau * L) / 11000)
-      stages.push({ name: 'Toz sönümlemesi', eff: atm, note: `τ = ${cfg.tau.toFixed(1)}, yüzeye yakın yatay yol` })
+      stages.push({ name: tt('Toz sönümlemesi', 'Dust attenuation'), eff: atm, note: `τ = ${fmt(cfg.tau, 1)}, ${tt('yüzeye yakın yatay yol', 'horizontal path near the surface')}` })
     }
-    stages.push({ name: 'Lazer PV dönüşümü', eff: 0.5, note: 'tek dalga boyuna ayarlı hücre' })
+    stages.push({ name: tt('Lazer PV dönüşümü', 'Laser PV conversion'), eff: 0.5, note: tt('tek dalga boyuna ayarlı hücre', 'cell tuned to one wavelength') })
   } else {
     const lambda = 0.0517
     const goubau = (Math.PI / 4) * ((cfg.txApertureM * cfg.rxSizeM) / (lambda * L))
     const capture = 1 - Math.exp(-goubau * goubau)
     spotDiameterM = (2.44 * lambda * L) / cfg.txApertureM
-    stages.push({ name: 'DC → mikrodalga', eff: 0.8, note: '5,8 GHz' })
-    stages.push({ name: 'Antenler arası aktarım', eff: capture, note: `ana lob ≈ ${spotDiameterM.toFixed(0)} m` })
-    if (body === 'mars') stages.push({ name: 'Toz sönümlemesi', eff: 1, note: 'toz 5,8 GHz\'te saydam' })
-    stages.push({ name: 'Rectenna dönüşümü', eff: 0.8 })
+    stages.push({ name: tt('DC → mikrodalga', 'DC → microwave'), eff: 0.8, note: tt('5,8 GHz', '5.8 GHz') })
+    stages.push({ name: tt('Antenler arası aktarım', 'Antenna-to-antenna transfer'), eff: capture, note: `${tt('ana lob', 'main lobe')} ≈ ${fmt(spotDiameterM)} m` })
+    if (body === 'mars') stages.push({ name: tt('Toz sönümlemesi', 'Dust attenuation'), eff: 1, note: tt('toz 5,8 GHz\'te saydam', 'dust is transparent at 5.8 GHz') })
+    stages.push({ name: tt('Rectenna dönüşümü', 'Rectenna conversion'), eff: 0.8 })
   }
 
   const total = stages.reduce((p, s) => p * s.eff, 1)
@@ -205,34 +208,34 @@ export interface BeamScenario {
 export const BEAM_SCENARIOS: Record<BodyId, BeamScenario[]> = {
   moon: [
     {
-      name: 'Shackleton kenarı → krater tabanı',
-      note: 'Sürekli güneş alan kenardan, hiç güneş görmeyen ve su buzu barındıran krater tabanındaki bir gezgine.',
+      name: tt('Shackleton kenarı → krater tabanı', 'Shackleton rim → crater floor'),
+      note: tt('Sürekli güneş alan kenardan, hiç güneş görmeyen ve su buzu barındıran krater tabanındaki bir gezgine.', 'From the almost always sunlit rim to a rover on the ice-bearing crater floor that never sees the Sun.'),
       tx: { lat: -89.79, lon: -156.6 },
       rx: { lat: -89.67, lon: 129.78 },
     },
     {
-      name: 'Connecting ridge → Shackleton tabanı (engelli)',
-      note: 'Sırt kraterin dışında kalıyor: kraterin kendi kenarı ışını keser, kule 300 m olsa bile. Verici bu yüzden kraterin kenarına kurulmalı.',
+      name: tt('Connecting ridge → Shackleton tabanı (engelli)', 'Connecting ridge → Shackleton floor (blocked)'),
+      note: tt('Sırt kraterin dışında kalıyor: kraterin kendi kenarı ışını keser, kule 300 m olsa bile. Verici bu yüzden kraterin kenarına kurulmalı.', 'The ridge lies outside the crater: the crater rim blocks the beam even with a 300 m tower. The transmitter must go on the rim.'),
       tx: { lat: -89.47, lon: -138.04 },
       rx: { lat: -89.67, lon: 129.78 },
     },
     {
-      name: 'Connecting ridge → de Gerlache kenarı',
-      note: 'İki aydınlık nokta arasında uzun menzilli aktarım. Ufuk ve arazi engelini gösterir.',
+      name: tt('Connecting ridge → de Gerlache kenarı', 'Connecting ridge → de Gerlache rim'),
+      note: tt('İki aydınlık nokta arasında uzun menzilli aktarım. Ufuk ve arazi engelini gösterir.', 'Long-range transfer between two sunlit spots. Shows horizon and terrain blocking.'),
       tx: { lat: -89.47, lon: -138.04 },
       rx: { lat: -88.7, lon: -68.7 },
     },
   ],
   mars: [
     {
-      name: 'Gale tabanı: iniş alanı → Curiosity',
-      note: 'Krater tabanında kısa menzil. Toz lazeri zayıflatır; mikrodalgayla karşılaştır.',
+      name: tt('Gale tabanı: iniş alanı → Curiosity', 'Gale floor: landing site → Curiosity'),
+      note: tt('Krater tabanında kısa menzil. Toz lazeri zayıflatır; mikrodalgayla karşılaştır.', 'Short range on the crater floor. Dust weakens the laser; compare with microwave.'),
       tx: { lat: -4.5895, lon: 137.4417 },
       rx: { lat: -4.7, lon: 137.36 },
     },
     {
-      name: 'Utopia Planitia: 30 km düz ova (ufuk sınırı)',
-      note: 'Düz ovada bile gezegenin eğriliği ışını keser. 50 m kule yetmez; kuleyi yükseltmeyi dene.',
+      name: tt('Utopia Planitia: 30 km düz ova (ufuk sınırı)', 'Utopia Planitia: 30 km flat plain (horizon limit)'),
+      note: tt('Düz ovada bile gezegenin eğriliği ışını keser. 50 m kule yetmez; kuleyi yükseltmeyi dene.', 'Even on a flat plain the curvature blocks the beam. A 50 m tower is not enough; try a taller one.'),
       tx: { lat: 46.7, lon: 117.5 },
       rx: { lat: 46.7, lon: 118.24 },
     },

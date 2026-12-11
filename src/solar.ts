@@ -1,6 +1,7 @@
 import type { BodyId } from './bodies'
 import { BODIES } from './bodies'
 import { horizonAt, type HorizonProfile } from './horizon'
+import { tt } from './i18n'
 
 /**
  * Basitleştirilmiş güneş enerjisi modeli.
@@ -18,16 +19,18 @@ import { horizonAt, type HorizonProfile } from './horizon'
 export type PanelType = 'yatay' | 'dikey' | 'takip'
 
 export const PANEL_LABELS: Record<PanelType, string> = {
-  yatay: 'Sabit yatay panel',
-  dikey: 'Dikey, Güneş\'i yatayda takip eden',
-  takip: 'İki eksenli takip sistemi',
+  yatay: tt('Sabit yatay panel', 'Fixed horizontal panel'),
+  dikey: tt('Dikey, Güneş\'i yatayda takip eden', 'Vertical, tracking the Sun in azimuth'),
+  takip: tt('İki eksenli takip sistemi', 'Two-axis tracker'),
 }
 
 export interface SimOptions {
   panel: PanelType
   heightM: number
-  /** Mars için temel toz optik derinliği (açık hava ≈ 0.3–0.6, fırtınada 2–5) */
+  /** Mars için temel toz optik derinliği (açık hava ≈ 0.3–0.6, fırtınada 2–5); yalnızca dust = 'sabit' iken kullanılır */
   tau: number
+  /** Mars toz modeli: 'iklim' = enlem ve mevsime göre değişen toz iklimi, 'sabit' = kullanıcının τ değeri */
+  dust?: 'iklim' | 'sabit'
   efficiency: number
   /** Ölçülmüş veriden kalibre edilen eşdeğer ufuk açısı (derece). Verilirse zirve yüksekliği yerine kullanılır. */
   horizonDeg?: number | null
@@ -47,6 +50,19 @@ export interface SimResult {
   horizonDipDeg: number
   /** Güneş diskinin herhangi bir kısmının göründüğü zaman oranı (LRO tanımıyla aynı) */
   visibleFraction: number
+  /** Mars: gündüz ortalama, en düşük ve en yüksek yerel toz optik derinliği */
+  tauMean: number
+  tauMin: number
+  tauMax: number
+  /** Güneş altında panel sıcaklığı (K): ortalama ve en yüksek */
+  panelTempMeanK: number
+  panelTempMaxK: number
+  /** Isınma yüzünden kaybedilen elektrik oranı (negatif = soğuk panel verim kazancı) */
+  thermalLoss: number
+  /** Karanlıkta zemin (ortam) sıcaklığı, K */
+  nightTempK: number
+  /** Yalıtılmış depolama kutusunun 0 °C'de tutulması için gece ısı kaybı, W/m² yüzey */
+  heaterWPerM2: number
 }
 
 const DEG = Math.PI / 180
@@ -55,6 +71,7 @@ const DARK_THRESHOLD = 1 // W/m²'nin altı "karanlık" sayılır
 const SUN_DIAM = 0.533 * DEG // Güneş diskinin açısal çapı (Ay'dan)
 
 interface SunState {
+  ls: number
   decl: number
   hourAngle: number
   flux: number
@@ -83,6 +100,7 @@ function moonSun(tH: number): SunState {
   const days = tH / 24
   const yearFrac = (days / 365.25) % 1
   return {
+    ls: 0,
     decl: MOON.obliquity * Math.sin((2 * Math.PI * days) / MOON.draconicYearDays),
     hourAngle: (2 * Math.PI * days) / MOON.synodicDays,
     flux: SOLAR_CONST,
@@ -103,12 +121,78 @@ function marsSun(tH: number): SunState {
   // Toz mevsimi: Ls 180–360 arası (güney yazı) τ artar
   const dust = Math.max(0, Math.sin(Ls - Math.PI))
   return {
+    ls: Ls,
     decl: Math.asin(Math.sin(MARS.obliquity) * Math.sin(Ls)),
     hourAngle: 2 * Math.PI * (sols % 1),
     flux: SOLAR_CONST / (r * r),
     season: Math.min(11, Math.floor(Ls / (30 * DEG))),
     tauFactor: 1 + 0.6 * dust,
   }
+}
+
+/**
+ * Mars toz iklimi: 0 m rakımda (MOLA referansı) görünür dalga boyunda kolon optik derinliği.
+ *
+ * Gerçek bir iklim veritabanı değil; Mars Climate Database / Montabone vd. (2015) toz senaryolarının genel
+ * desenini izleyen, rover ölçümlerine uydurulmuş analitik bir yaklaşımdır:
+ *  - Afel mevsimi (Ls 0–180) açık: τ ≈ 0,3
+ *  - Perihel mevsimi (Ls 180–360) tozlu, güney yarıküre daha fazla; Ls ≈ 235 ve ≈ 320'de bölgesel fırtına dönemleri
+ *  - Kutup bölgelerinde kış boyunca kutup başlığı kenarı fırtınaları ve bulut örtüsü
+ * Yerel değer rakımla exp(−h / 11,1 km) ölçeklenir. Küresel toz fırtınası yılları (ör. MY25, MY28, MY34) dahil değildir.
+ */
+export function marsDustTau(latDeg: number, lsRad: number): number {
+  const lsDeg = lsRad / DEG
+  const s = Math.max(0, Math.sin(lsRad - Math.PI))
+  const bump = (c: number, w: number) => {
+    const d = ((((lsDeg - c) % 360) + 540) % 360) - 180
+    return Math.exp(-0.5 * (d / w) ** 2)
+  }
+  const base = 0.28 + 0.4 * s + 0.15 * bump(235, 18) + 0.12 * bump(320, 15)
+  const hemi = 1 + 0.2 * s * -Math.sin(latDeg * DEG)
+  const polar = Math.max(0, (Math.abs(latDeg) - 55) / 35)
+  const winter = Math.max(0, Math.cos(lsRad - (latDeg > 0 ? 270 : 90) * DEG))
+  return base * hemi + 0.3 * polar * winter
+}
+
+/*
+ * Sıcaklık modeli (tek düğümlü panel enerji dengesi, kararlı durum):
+ *   α·G − P_el + ε·σ·(T_zemin⁴ + T_gök⁴) = 2·ε·σ·T⁴ + 2·h·(T − T_hava)
+ * Panel iki yüzüyle toplamda bir zemin, bir gökyüzü görüş faktörü görür (yatay, dikey ve takipli panelde yaklaşık aynı).
+ * Zemin gündüz anlık ışınım dengesinde, gece sabit bir taban sıcaklığında kabul edilir (ısıl atalet yok).
+ * Verim sıcaklıkla −%0,25/K değişir (çok eklemli uzay hücreleri), 28 °C referans.
+ */
+const SIGMA = 5.670e-8
+const THERMAL = {
+  alpha: 0.9, // panel yutuculuğu
+  eps: 0.85, // panel salıcılığı
+  refK: 301,
+  coeff: -0.0025,
+  moon: { albedo: 0.12, groundEps: 0.95, nightK: 100, skyK: 3, h: 0, airK: 0 },
+  mars: { albedo: 0.25, groundEps: 0.95, nightK: 175, skyK: 150, h: 1.5, airK: 225 },
+}
+
+function groundTemp(body: BodyId, horizFlux: number, latDeg: number): number {
+  const c = THERMAL[body]
+  // Mars kutup gecesinde CO₂ buzu ~150 K'de tutar
+  const night = body === 'mars' ? c.nightK - 25 * Math.max(0, (Math.abs(latDeg) - 50) / 40) : c.nightK
+  const extra = body === 'mars' ? 30 : 0 // Mars: atmosferden gelen kızılötesi
+  const eq = Math.pow((horizFlux * (1 - c.albedo) + extra) / (c.groundEps * SIGMA), 0.25)
+  return Math.max(night, Math.min(body === 'mars' ? 300 : 400, eq))
+}
+
+function panelTemp(body: BodyId, absorbedNet: number, groundK: number): number {
+  const c = THERMAL[body]
+  const inRad = absorbedNet + THERMAL.eps * SIGMA * (groundK ** 4 + c.skyK ** 4)
+  let T = Math.pow(inRad / (2 * THERMAL.eps * SIGMA), 0.25)
+  if (c.h > 0) {
+    // Newton: f(T) = 2εσT⁴ + 2h(T − T_hava) − inRad
+    for (let i = 0; i < 5; i++) {
+      const f = 2 * THERMAL.eps * SIGMA * T ** 4 + 2 * c.h * (T - c.airK) - inRad
+      const df = 8 * THERMAL.eps * SIGMA * T ** 3 + 2 * c.h
+      T -= f / df
+    }
+  }
+  return T
 }
 
 export function horizonDip(body: BodyId, heightM: number): number {
@@ -132,7 +216,19 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
   const sunFn = body === 'moon' ? moonSun : marsSun
   const profile = body === 'moon' ? opts.horizonProfile ?? null : null
   const totalH = body === 'moon' ? MOON.totalH * (opts.years ?? 1) : MARS.yearSols * MARS.solH
-  const tauAlt = body === 'mars' ? opts.tau * Math.exp(-opts.heightM / MARS.scaleHeightM) : 0
+  const altScale = Math.exp(-opts.heightM / MARS.scaleHeightM)
+  const tauAlt = body === 'mars' ? opts.tau * altScale : 0
+  const climate = body === 'mars' && opts.dust !== 'sabit'
+  let elecSum = 0
+  let tSum = 0
+  let tN = 0
+  let tMax = 0
+  let nightTSum = 0
+  let nightN = 0
+  let tauSum = 0
+  let tauN = 0
+  let tauMin = Infinity
+  let tauMax = 0
 
   let sum = 0
   let n = 0
@@ -162,12 +258,17 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
     if (visFrac > 0) visible++
 
     let incident = 0
+    let horizFlux = 0
     if (visFrac > 0) {
       let direct = s.flux
       let diffuseH = 0
       if (body === 'mars') {
         if (elev > 0) {
-          const tau = tauAlt * s.tauFactor
+          const tau = climate ? marsDustTau(latDeg, s.ls) * altScale : tauAlt * s.tauFactor
+          tauSum += tau
+          tauN++
+          if (tau < tauMin) tauMin = tau
+          if (tau > tauMax) tauMax = tau
           const att = Math.exp(-tau * airmass(elev))
           direct = s.flux * att
           diffuseH = s.flux * sinE * (1 - att) * 0.6 * Math.exp(-0.25 * tau)
@@ -179,6 +280,19 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
       else if (opts.panel === 'dikey') incident = direct * Math.cos(elev) + diffuseH * 0.5
       else incident = direct + diffuseH * 0.8
       incident *= visFrac
+      horizFlux = (direct * Math.max(0, sinE) + diffuseH) * visFrac
+    }
+    const groundK = groundTemp(body, horizFlux, latDeg)
+    if (incident > DARK_THRESHOLD) {
+      const T = panelTemp(body, incident * (THERMAL.alpha - opts.efficiency), groundK)
+      const k = Math.max(0.5, Math.min(1.15, 1 + THERMAL.coeff * (T - THERMAL.refK)))
+      elecSum += incident * opts.efficiency * k
+      tSum += T
+      tN++
+      if (T > tMax) tMax = T
+    } else {
+      nightTSum += groundK
+      nightN++
     }
 
     sum += incident
@@ -195,15 +309,29 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
   }
 
   const meanIncident = sum / n
+  const meanElectric = elecSum / n
+  const nightTempK = nightN ? nightTSum / nightN : THERMAL[body].nightK
+  // Depolama kutusu 273 K'de: Ay'da çok katmanlı yalıtım (etkin ε ≈ 0,02) ışınımla, Mars'ta CO₂ gazı yalıtımı
+  // bozduğu için iletimle (U ≈ 0,4 W/m²K) ısı kaybeder
+  const heaterWPerM2 =
+    body === 'moon' ? 0.02 * SIGMA * (273 ** 4 - nightTempK ** 4) : 0.4 * (273 - nightTempK) + 0.02 * SIGMA * (273 ** 4 - nightTempK ** 4)
   return {
     meanIncident,
-    meanElectric: meanIncident * opts.efficiency,
+    meanElectric,
     dailyKWh: (meanIncident * 24) / 1000,
     sunFraction: lit / n,
     longestDarkH: longestDark,
     seasonal: seasonSum.map((v, i) => (seasonN[i] ? v / seasonN[i] : 0)),
     horizonDipDeg: profile ? 0 : -horizon / DEG,
     visibleFraction: visible / n,
+    tauMean: tauN ? tauSum / tauN : 0,
+    tauMin: tauN ? tauMin : 0,
+    tauMax,
+    panelTempMeanK: tN ? tSum / tN : 0,
+    panelTempMaxK: tMax,
+    thermalLoss: meanIncident > 0 ? 1 - meanElectric / (meanIncident * opts.efficiency) : 0,
+    nightTempK,
+    heaterWPerM2,
   }
 }
 
@@ -247,6 +375,8 @@ export function moonSunTrack(latDeg: number, points = 1500): { az: number; el: n
 export const EARTH_ISTANBUL_KWH = 4.1 // kWh/m²/gün, yatay yüzey (yaklaşık)
 
 export interface Sizing {
+  /** Depolama kutusunu gece sıcak tutan ısıtıcı gücü (W) */
+  heaterW: number
   panelAreaM2: number
   panelMassKg: number
   storageKWh: number
@@ -261,11 +391,16 @@ export function sizeSystem(loadKW: number, r: SimResult): Sizing {
   const roundTrip = 0.85
   const dod = 0.8
   const nightFrac = 1 - r.sunFraction
-  const needW = loadKW * 1000 * (r.sunFraction + nightFrac / roundTrip)
+  // Gece ısıtması: depolama kutusu (Li-ion ≈ 250 Wh/L) küp kabul edilir; ısıtıcı da depodan beslenir
+  const boxArea = (kwh: number) => 6 * Math.pow(Math.max(0.01, kwh / 250), 2 / 3)
+  let storageKWh = (loadKW * r.longestDarkH) / dod
+  const heaterW = r.longestDarkH > 0 ? boxArea(storageKWh) * r.heaterWPerM2 : 0
+  storageKWh += ((heaterW / 1000) * r.longestDarkH) / dod
+  const needW = loadKW * 1000 * (r.sunFraction + nightFrac / roundTrip) + (heaterW * nightFrac) / roundTrip
   const panelAreaM2 = r.meanElectric > 0.01 ? needW / r.meanElectric : Infinity
-  const storageKWh = (loadKW * r.longestDarkH) / dod
   const fissionUnits = Math.ceil(loadKW / 40)
   return {
+    heaterW,
     panelAreaM2,
     panelMassKg: panelAreaM2 * 2.5,
     storageKWh,

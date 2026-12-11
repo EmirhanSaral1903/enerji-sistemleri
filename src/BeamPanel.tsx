@@ -16,6 +16,7 @@ import { sampleIllumination, type NasaData } from './data'
 import { simulate } from './solar'
 import { PolarMap } from './PolarMap'
 import { computeViewshed } from './horizon'
+import { fmt, fmtLatLon, pct, tt } from './i18n'
 
 interface Props {
   body: BodyDef
@@ -31,12 +32,10 @@ interface Props {
   onClose: () => void
 }
 
-const fmt = (v: number, d = 0) =>
-  Number.isFinite(v) ? v.toLocaleString('tr-TR', { maximumFractionDigits: d, minimumFractionDigits: d }) : '∞'
 
 const fmtKW = (kw: number) => (kw >= 1 ? `${fmt(kw, 2)} kW` : `${fmt(kw * 1000, 0)} W`)
 
-const fmtPt = (p: Pt) => `${fmt(Math.abs(p.lat), 2)}° ${p.lat >= 0 ? 'K' : 'G'}, ${fmt(Math.abs(p.lon), 2)}° ${p.lon >= 0 ? 'D' : 'B'}`
+const fmtPt = (p: Pt) => fmtLatLon(p.lat, p.lon)
 
 export const TX_COLOR = '#ffcc4d'
 export const RX_COLOR = '#00e5ff'
@@ -61,9 +60,9 @@ export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPi
   const demInfo = useMemo(() => {
     const polarOk =
       body.id === 'moon' && data?.polarDem && tx && rx && Math.abs(tx.lat) >= 85 && Math.abs(rx.lat) >= 85
-    if (polarOk) return { fine: true, label: 'LRO LOLA kutup haritası, 240 m' }
+    if (polarOk) return { fine: true, label: tt('LRO LOLA kutup haritası, 240 m', 'LRO LOLA polar map, 240 m') }
     const pxKm = (2 * Math.PI * body.radiusKm) / (data?.meta.elev.width ?? 1440)
-    return { fine: false, label: `${isMars ? 'MGS MOLA' : 'LRO LOLA'} küresel harita, piksel ≈ ${fmt(pxKm, 1)} km` }
+    return { fine: false, label: `${isMars ? 'MGS MOLA' : 'LRO LOLA'} ${tt('küresel harita, piksel', 'global map, pixel')} ≈ ${fmt(pxKm, 1)} km` }
   }, [body, data, tx, rx, isMars])
 
   const [showCoverage, setShowCoverage] = useState(true)
@@ -84,28 +83,33 @@ export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPi
 
   return (
     <aside className="panel beam-panel">
-      <button className="close" onClick={onClose} aria-label="Kapat">×</button>
-      <div className="panel-eyebrow">{body.name} · Kablosuz enerji iletimi</div>
-      <h2>⚡ Enerji ışınlama</h2>
+      <button className="close" onClick={onClose} aria-label={tt('Kapat', 'Close')}>×</button>
+      <div className="panel-eyebrow">{body.name} · {tt('Kablosuz enerji iletimi', 'Wireless power transmission')}</div>
+      <h2>⚡ {tt('Enerji ışınlama', 'Power beaming')}</h2>
       <p className="note">
-        Güneş alan bir noktaya kule kur, enerjiyi lazer ya da mikrodalga ile gölgedeki bir alıcıya gönder. Işının
-        araziye çarpıp çarpmadığı NASA yükseklik verisiyle kontrol edilir.
+        {tt(
+          'Güneş alan bir noktaya kule kur, enerjiyi lazer ya da mikrodalga ile gölgedeki bir alıcıya gönder. Işının araziye çarpıp çarpmadığı NASA yükseklik verisiyle kontrol edilir.',
+          'Build a tower on a sunlit spot and send power by laser or microwave to a receiver in shadow. NASA elevation data checks whether the beam hits the terrain.',
+        )}
       </p>
 
       <div className="seg">
         <button className={next === 'tx' ? 'active tx' : 'tx'} onClick={() => setNext('tx')}>
-          <span className="dot" style={{ background: TX_COLOR }} /> Verici kule {tx ? '✓' : ''}
+          <span className="dot" style={{ background: TX_COLOR }} /> {tt('Verici kule', 'Transmitter')} {tx ? '✓' : ''}
         </button>
         <button className={next === 'rx' ? 'active rx' : 'rx'} onClick={() => setNext('rx')}>
-          <span className="dot" style={{ background: RX_COLOR }} /> Alıcı {rx ? '✓' : ''}
+          <span className="dot" style={{ background: RX_COLOR }} /> {tt('Alıcı', 'Receiver')} {rx ? '✓' : ''}
         </button>
       </div>
       <div className="muted" style={{ marginTop: 6 }}>
-        Gezegende {next === 'tx' ? 'vericinin' : 'alıcının'} yerine tıkla{polar ? ' (ya da aşağıdaki kutup haritasına)' : ''}.
+        {next === 'tx'
+          ? tt('Gezegende vericinin yerine tıkla', 'Click the planet where the transmitter goes')
+          : tt('Gezegende alıcının yerine tıkla', 'Click the planet where the receiver goes')}
+        {polar ? tt(' (ya da aşağıdaki kutup haritasına)', ' (or the polar map below)') : ''}.
       </div>
 
       <section>
-        <h3>Hazır senaryolar</h3>
+        <h3>{tt('Hazır senaryolar', 'Scenarios')}</h3>
         <div className="scenarios">
           {BEAM_SCENARIOS[body.id].map((s) => (
             <button key={s.name} onClick={() => onScenario(s)} title={s.note}>
@@ -118,65 +122,75 @@ export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPi
       {tx && rx && los && budget && (
         <>
           <section>
-            <h3>Sonuç</h3>
+            <h3>{tt('Sonuç', 'Result')}</h3>
             <div className={los.clear ? 'los ok' : 'los bad'}>
               {los.clear
-                ? `✓ Görüş hattı açık. Işın araziden en az ${fmt(los.minClearanceM)} m yukarıdan geçiyor.`
-                : `✗ Işın ${fmt(los.blockedAtKm ?? 0, 1)}. km'de araziye çarpıyor. Kuleyi yükselt ya da yerini değiştir.`}
+                ? tt(
+                    `✓ Görüş hattı açık. Işın araziden en az ${fmt(los.minClearanceM)} m yukarıdan geçiyor.`,
+                    `✓ Clear line of sight. The beam passes at least ${fmt(los.minClearanceM)} m above the terrain.`,
+                  )
+                : tt(
+                    `✗ Işın ${fmt(los.blockedAtKm ?? 0, 1)}. km'de araziye çarpıyor. Kuleyi yükselt ya da yerini değiştir.`,
+                    `✗ The beam hits the terrain at ${fmt(los.blockedAtKm ?? 0, 1)} km. Raise the tower or move it.`,
+                  )}
             </div>
             <p className="muted" style={{ marginTop: 0 }}>
-              Arazi verisi:{' '}
+              {tt('Arazi verisi', 'Terrain data')}:{' '}
               {demInfo.fine ? (
                 <b>{demInfo.label}</b>
               ) : (
                 <>
-                  <b>{demInfo.label}</b>. Bu çözünürlükte birkaç km'lik tepe ve krater kenarları görünmez; sonuç yalnızca büyük
-                  ölçekli engelleri ve gezegen eğriliğini yansıtır.
+                  <b>{demInfo.label}</b>.{' '}
+                  {tt(
+                    "Bu çözünürlükte birkaç km'lik tepe ve krater kenarları görünmez; sonuç yalnızca büyük ölçekli engelleri ve gezegen eğriliğini yansıtır.",
+                    'Hills and crater rims a few km across are invisible at this resolution; the result only reflects large-scale obstacles and planetary curvature.',
+                  )}
                 </>
               )}
             </p>
             <div className="stats">
-              <div className="stat"><span>{fmt(los.distanceKm, 1)} km</span><small>mesafe</small></div>
-              <div className="stat"><span>{fmtKW(delivered)}</span><small>alıcıya ulaşan güç</small></div>
-              <div className="stat"><span>%{fmt(budget.total * 100, 1)}</span><small>toplam verim</small></div>
+              <div className="stat"><span>{fmt(los.distanceKm, 1)} km</span><small>{tt('mesafe', 'distance')}</small></div>
+              <div className="stat"><span>{fmtKW(delivered)}</span><small>{tt('alıcıya ulaşan güç', 'delivered power')}</small></div>
+              <div className="stat"><span>{pct(budget.total, 1)}</span><small>{tt('toplam verim', 'total efficiency')}</small></div>
               <div className="stat">
                 <span>{budget.spotDiameterM < 10 ? `${fmt(budget.spotDiameterM, 2)} m` : `${fmt(budget.spotDiameterM)} m`}</span>
-                <small>{isLaser ? 'ışın lekesi çapı' : 'ana lob çapı'}</small>
+                <small>{isLaser ? tt('ışın lekesi çapı', 'spot diameter') : tt('ana lob çapı', 'main lobe diameter')}</small>
               </div>
             </div>
             <table>
               <tbody>
-                <tr><td><span className="dot" style={{ background: TX_COLOR }} /> Verici</td><td>{fmtPt(tx)}</td></tr>
-                <tr><td>· rakım + kule</td><td>{fmt(los.txElevM)} m + {fmt(cfg.towerM)} m</td></tr>
+                <tr><td><span className="dot" style={{ background: TX_COLOR }} /> {tt('Verici', 'Transmitter')}</td><td>{fmtPt(tx)}</td></tr>
+                <tr><td>{tt('· rakım + kule', '· elevation + tower')}</td><td>{fmt(los.txElevM)} m + {fmt(cfg.towerM)} m</td></tr>
                 {sunTx && (
-                  <tr><td>· güneş görme oranı</td><td>%{fmt(sunTx.value * 100)}{sunTx.measured ? ' (LRO)' : ''}</td></tr>
+                  <tr><td>{tt('· güneş görme oranı', '· sun visibility')}</td><td>{pct(sunTx.value)}{sunTx.measured ? ' (LRO)' : ''}</td></tr>
                 )}
-                <tr><td><span className="dot" style={{ background: RX_COLOR }} /> Alıcı</td><td>{fmtPt(rx)}</td></tr>
-                <tr><td>· rakım + direk</td><td>{fmt(los.rxElevM)} m + {fmt(cfg.receiverM)} m</td></tr>
+                <tr><td><span className="dot" style={{ background: RX_COLOR }} /> {tt('Alıcı', 'Receiver')}</td><td>{fmtPt(rx)}</td></tr>
+                <tr><td>{tt('· rakım + direk', '· elevation + mast')}</td><td>{fmt(los.rxElevM)} m + {fmt(cfg.receiverM)} m</td></tr>
                 {sunRx && (
-                  <tr><td>· güneş görme oranı</td><td>%{fmt(sunRx.value * 100)}{sunRx.measured ? ' (LRO)' : ''}</td></tr>
+                  <tr><td>{tt('· güneş görme oranı', '· sun visibility')}</td><td>{pct(sunRx.value)}{sunRx.measured ? ' (LRO)' : ''}</td></tr>
                 )}
               </tbody>
             </table>
             {sunTx && los.clear && (
               <p className="muted">
-                Kule depolamasız, yalnızca güneşle çalışırsa yıllık ortalama ulaşan güç <b>{fmtKW(delivered * sunTx.value)}</b> olur.
-                {sunRx && sunRx.value < 0.05 && ' Alıcı noktası neredeyse hiç güneş görmüyor; burada ışınlama tek pratik güneş kaynağı.'}
+                {tt('Kule depolamasız, yalnızca güneşle çalışırsa yıllık ortalama ulaşan güç', 'If the tower runs on sunlight alone with no storage, the annual mean delivered power is')}{' '}
+                <b>{fmtKW(delivered * sunTx.value)}</b>.
+                {sunRx && sunRx.value < 0.05 && tt(' Alıcı noktası neredeyse hiç güneş görmüyor; burada ışınlama tek pratik güneş kaynağı.', ' The receiver site sees almost no sun; beaming is the only practical solar source here.')}
               </p>
             )}
           </section>
 
           <section>
-            <h3>Arazi profili</h3>
+            <h3>{tt('Arazi profili', 'Terrain profile')}</h3>
             <Profile los={los} />
             <p className="muted">
-              Pürüzsüz bir kürede bu kule ve direk yüksekliğiyle en fazla <b>{fmt(los.smoothHorizonKm, 1)} km</b> uzağa
-              ulaşılabilir (ufuk sınırı).
+              {tt('Pürüzsüz bir kürede bu kule ve direk yüksekliğiyle en fazla', 'On a smooth sphere this tower and mast can reach at most')}{' '}
+              <b>{fmt(los.smoothHorizonKm, 1)} km</b> {tt('uzağa ulaşılabilir (ufuk sınırı).', '(horizon limit).')}
             </p>
           </section>
 
           <section>
-            <h3>Verim zinciri</h3>
+            <h3>{tt('Verim zinciri', 'Efficiency chain')}</h3>
             <table>
               <tbody>
                 {budget.stages.map((s) => (
@@ -185,15 +199,16 @@ export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPi
                       {s.name}
                       {s.note && <div className="sub">{s.note}</div>}
                     </td>
-                    <td>%{fmt(s.eff * 100, 1)}</td>
+                    <td>{pct(s.eff, 1)}</td>
                   </tr>
                 ))}
-                <tr className="total"><td>Toplam</td><td>%{fmt(budget.total * 100, 1)}</td></tr>
+                <tr className="total"><td>{tt('Toplam', 'Total')}</td><td>{pct(budget.total, 1)}</td></tr>
               </tbody>
             </table>
             {budget.total > 0 && (
               <p className="muted">
-                Alıcıda 1 kW elde etmek için vericiye <b>{fmtKW(1 / budget.total)}</b> elektrik gerekir.
+                {tt('Alıcıda 1 kW elde etmek için vericiye', 'Delivering 1 kW at the receiver takes')} <b>{fmtKW(1 / budget.total)}</b>{' '}
+                {tt('elektrik gerekir.', 'of electricity at the transmitter.')}
               </p>
             )}
           </section>
@@ -202,24 +217,24 @@ export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPi
 
       {txPolar && data && tx && (
         <section>
-          <h3>Kapsama haritası</h3>
+          <h3>{tt('Kapsama haritası', 'Coverage map')}</h3>
           <label className="check">
             <input type="checkbox" checked={showCoverage} onChange={(e) => setShowCoverage(e.target.checked)} />
-            Kulenin görebildiği alanı göster
+            {tt('Kulenin görebildiği alanı göster', 'Show the area the tower can see')}
           </label>
           {showCoverage && (
-            <Slider label="Kapsama yarıçapı" unit="km" min={5} max={60} step={1} value={rangeKm} onChange={setRangeKm} />
+            <Slider label={tt('Kapsama yarıçapı', 'Coverage radius')} unit="km" min={5} max={60} step={1} value={rangeKm} onChange={setRangeKm} />
           )}
           {coverage && (
             <div className="stats">
               <div className="stat">
                 <span>{fmt(coverage.visibleKm2)} km²</span>
-                <small>{fmt(rangeKm)} km içinde görünür alan</small>
+                <small>{tt(`${fmt(rangeKm)} km içinde görünür alan`, `visible area within ${fmt(rangeKm)} km`)}</small>
               </div>
               <div className="stat">
-                <span>{coverage.psrKm2 > 0 ? `%${fmt((coverage.psrVisibleKm2 / coverage.psrKm2) * 100)}` : '—'}</span>
+                <span>{coverage.psrKm2 > 0 ? pct(coverage.psrVisibleKm2 / coverage.psrKm2) : '—'}</span>
                 <small>
-                  kalıcı gölgenin ulaşılabilen kısmı ({fmt(coverage.psrVisibleKm2, 1)} / {fmt(coverage.psrKm2, 1)} km²)
+                  {tt('kalıcı gölgenin ulaşılabilen kısmı', 'share of permanent shadow reached')} ({fmt(coverage.psrVisibleKm2, 1)} / {fmt(coverage.psrKm2, 1)} km²)
                 </small>
               </div>
             </div>
@@ -228,8 +243,8 @@ export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPi
             data={data}
             center={coverage ? tx : mid ?? tx}
             markers={[
-              { ...tx, color: TX_COLOR, label: 'Verici' },
-              ...(rx ? [{ ...rx, color: RX_COLOR, label: 'Alıcı' }] : []),
+              { ...tx, color: TX_COLOR, label: tt('Verici', 'Transmitter') },
+              ...(rx ? [{ ...rx, color: RX_COLOR, label: tt('Alıcı', 'Receiver') }] : []),
             ]}
             line={rx ? { a: tx, b: rx, color: los?.clear ? '#3ddc84' : '#ff5252' } : null}
             winPx={
@@ -239,15 +254,17 @@ export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPi
             }
             overlay={coverage}
             onPick={onPick}
-            caption={`${coverage ? 'yeşil = alıcının ışını görebileceği alan · ' : ''}tıklayınca ${next === 'tx' ? 'verici' : 'alıcı'} taşınır`}
+            caption={`${coverage ? tt('yeşil = alıcının ışını görebileceği alan · ', 'green = where a receiver can see the beam · ') : ''}${
+              next === 'tx' ? tt('tıklayınca verici taşınır', 'click to move the transmitter') : tt('tıklayınca alıcı taşınır', 'click to move the receiver')
+            }`}
           />
         </section>
       )}
 
       <section>
-        <h3>Sistem ayarları</h3>
+        <h3>{tt('Sistem ayarları', 'System settings')}</h3>
         <label>
-          Teknoloji
+          {tt('Teknoloji', 'Technology')}
           <select
             value={cfg.tech}
             onChange={(e) => {
@@ -255,15 +272,15 @@ export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPi
               setCfg({ ...cfg, tech, ...TECH_DEFAULTS[tech] })
             }}
           >
-            <option value="lazer">Lazer (1070 nm)</option>
-            <option value="mikrodalga">Mikrodalga (5,8 GHz)</option>
+            <option value="lazer">{tt('Lazer (1070 nm)', 'Laser (1070 nm)')}</option>
+            <option value="mikrodalga">{tt('Mikrodalga (5,8 GHz)', 'Microwave (5.8 GHz)')}</option>
           </select>
         </label>
-        <Slider label="Vericiye giren güç" unit="kW" min={1} max={100} step={1} value={cfg.powerKW} onChange={(v) => setCfg({ ...cfg, powerKW: v })} />
-        <Slider label="Kule yüksekliği" unit="m" min={2} max={200} step={1} value={cfg.towerM} onChange={(v) => setCfg({ ...cfg, towerM: v })} />
-        <Slider label="Alıcı direk yüksekliği" unit="m" min={1} max={30} step={1} value={cfg.receiverM} onChange={(v) => setCfg({ ...cfg, receiverM: v })} />
+        <Slider label={tt('Vericiye giren güç', 'Transmitter input power')} unit="kW" min={1} max={100} step={1} value={cfg.powerKW} onChange={(v) => setCfg({ ...cfg, powerKW: v })} />
+        <Slider label={tt('Kule yüksekliği', 'Tower height')} unit="m" min={2} max={200} step={1} value={cfg.towerM} onChange={(v) => setCfg({ ...cfg, towerM: v })} />
+        <Slider label={tt('Alıcı direk yüksekliği', 'Receiver mast height')} unit="m" min={1} max={30} step={1} value={cfg.receiverM} onChange={(v) => setCfg({ ...cfg, receiverM: v })} />
         <Slider
-          label={isLaser ? 'Lazer optiği çapı' : 'Verici anten çapı'}
+          label={isLaser ? tt('Lazer optiği çapı', 'Laser optics diameter') : tt('Verici anten çapı', 'Transmit antenna diameter')}
           unit="m"
           min={isLaser ? 0.05 : 1}
           max={isLaser ? 1 : 60}
@@ -273,7 +290,7 @@ export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPi
           onChange={(v) => setCfg({ ...cfg, txApertureM: v })}
         />
         <Slider
-          label={isLaser ? 'Alıcı PV paneli çapı' : 'Rectenna çapı'}
+          label={isLaser ? tt('Alıcı PV paneli çapı', 'Receiver PV panel diameter') : tt('Rectenna çapı', 'Rectenna diameter')}
           unit="m"
           min={isLaser ? 0.2 : 2}
           max={isLaser ? 5 : 150}
@@ -283,10 +300,10 @@ export function BeamPanel({ body, data, tx, rx, next, setNext, cfg, setCfg, onPi
           onChange={(v) => setCfg({ ...cfg, rxSizeM: v })}
         />
         {isLaser && (
-          <Slider label="Yönlendirme titreşimi" unit="µrad" min={0.5} max={20} step={0.5} digits={1} value={cfg.jitterUrad} onChange={(v) => setCfg({ ...cfg, jitterUrad: v })} />
+          <Slider label={tt('Yönlendirme titreşimi', 'Pointing jitter')} unit="µrad" min={0.5} max={20} step={0.5} digits={1} value={cfg.jitterUrad} onChange={(v) => setCfg({ ...cfg, jitterUrad: v })} />
         )}
         {isMars && (
-          <Slider label="Toz optik derinliği τ" unit="" min={0.2} max={5} step={0.1} digits={1} value={cfg.tau} onChange={(v) => setCfg({ ...cfg, tau: v })} />
+          <Slider label={tt('Toz optik derinliği τ', 'Dust optical depth τ')} unit="" min={0.2} max={5} step={0.1} digits={1} value={cfg.tau} onChange={(v) => setCfg({ ...cfg, tau: v })} />
         )}
       </section>
     </aside>

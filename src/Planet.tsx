@@ -50,9 +50,11 @@ interface Props {
   onFocus: () => void
   onPick: (lat: number, lon: number) => void
   beam?: { tx: { lat: number; lon: number } | null; rx: { lat: number; lon: number } | null; clear: boolean | null } | null
+  /** Ek işaretçiler (ör. bulunan en iyi yerler) */
+  markers?: { lat: number; lon: number; color: string }[]
 }
 
-export function Planet({ body, focused, anyFocused, pick, heat, bump, targetRotY, onFocus, onPick, beam }: Props) {
+export function Planet({ body, focused, anyFocused, pick, heat, bump, targetRotY, onFocus, onPick, beam, markers }: Props) {
   const group = useRef<THREE.Group>(null)
   const [map, setMap] = useState<THREE.Texture | null>(null)
   const [hovered, setHovered] = useState(false)
@@ -92,7 +94,7 @@ export function Planet({ body, focused, anyFocused, pick, heat, bump, targetRotY
     onPick(lat, lon)
   }
 
-  const markerPos = pick && !beam ? latLonToVec(pick.lat, pick.lon, r) : null
+  const markerPos = pick && !beam && !markers ? latLonToVec(pick.lat, pick.lon, r) : null
   const txPos = beam?.tx ? latLonToVec(beam.tx.lat, beam.tx.lon, r) : null
   const rxPos = beam?.rx ? latLonToVec(beam.rx.lat, beam.rx.lon, r) : null
 
@@ -128,6 +130,9 @@ export function Planet({ body, focused, anyFocused, pick, heat, bump, targetRotY
 
         {markerPos && <ScreenMarker pos={markerPos} color="#00e5ff" />}
         {txPos && <ScreenMarker pos={txPos} color="#ffcc4d" />}
+        {markers?.map((m, i) => (
+          <ScreenMarker key={`${i}-${m.lat}-${m.lon}`} pos={latLonToVec(m.lat, m.lon, r)} color={m.color} />
+        ))}
         {rxPos && <ScreenMarker pos={rxPos} color="#00e5ff" />}
         {txPos && rxPos && (
           <Line

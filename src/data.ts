@@ -6,7 +6,7 @@ import type { BodyId } from './bodies'
  *  - Ay kutupları: LRO LOLA ortalama güneş görünürlüğü (Mazarico vd. 2011), |enlem| ≥ 85°
  */
 
-interface Meta {
+export interface Meta {
   elev: { width: number; height: number }
   moonIllum: { size: number; pixelM: number; centerPix: number; radiusKm: number; minAbsLat: number }
   moonPolarDem?: { size: number; pixelM: number; centerPix: number }
@@ -24,7 +24,7 @@ export interface NasaData {
 
 const DEG = Math.PI / 180
 /** Vite taban yolu: geliştirmede '/', GitHub Pages'te '/enerji-sistemleri/' */
-const BASE = import.meta.env.BASE_URL
+const BASE = import.meta.env?.BASE_URL ?? '/'
 
 async function bin(url: string): Promise<ArrayBuffer> {
   const r = await fetch(url)
@@ -61,15 +61,25 @@ export function loadNasaData(): Promise<NasaData> {
         console.warn('Kutup yükseklik haritası yüklenemedi:', e)
       }
     }
-    return {
-      meta,
-      elev: { moon: new Int16Array(moon), mars: new Int16Array(mars) },
-      illum: { s: new Uint8Array(s), n: new Uint8Array(n) },
-      polarDem,
-      polarDemMax,
-    }
+    return nasaDataFromBuffers(meta, { moon, mars, s, n }, polarDem, polarDemMax)
   })()
   return cache
+}
+
+/** Ham ikili dosyalardan NasaData kurar (testler dosyaları diskten okuyup bunu kullanır) */
+export function nasaDataFromBuffers(
+  meta: Meta,
+  b: { moon: ArrayBuffer; mars: ArrayBuffer; s: ArrayBuffer; n: ArrayBuffer },
+  polarDem: NasaData['polarDem'],
+  polarDemMax: NasaData['polarDemMax'],
+): NasaData {
+  return {
+    meta,
+    elev: { moon: new Int16Array(b.moon), mars: new Int16Array(b.mars) },
+    illum: { s: new Uint8Array(b.s), n: new Uint8Array(b.n) },
+    polarDem,
+    polarDemMax,
+  }
 }
 
 /** Çift doğrusal (bilinear) yükseklik örneklemesi, metre */

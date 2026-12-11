@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Canvas, useFrame } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { CameraControls, Stars } from '@react-three/drei'
 import { BODIES, type BodyId, type Preset } from './bodies'
@@ -9,8 +9,11 @@ import { PANEL_LABELS, type SimOptions } from './solar'
 import { colorScale, elevationTexture } from './textures'
 import { loadNasaData, sampleElevation, type NasaData } from './data'
 import { buildHeatMap } from './heatmap'
-import { angularDistance, DEFAULT_BEAM, lineOfSight, slerp, type BeamConfig, type BeamScenario, type Pt } from './beam'
+import { angularDistance, DEFAULT_BEAM, lineOfSight, slerp, TECH_DEFAULTS, type BeamConfig, type BeamScenario, type Pt } from './beam'
 import { BeamPanel } from './BeamPanel'
+import { getLang, setLang, tt } from './i18n'
+import { DEFAULT_SITE_QUERY, SITE_COLORS, SitePanel } from './SitePanel'
+import type { SiteQuery, SiteResult } from './siteFinder'
 
 interface Pick {
   lat: number
@@ -21,7 +24,7 @@ interface Pick {
 
 const DEFAULT_OPTS: Record<BodyId, SimOptions> = {
   moon: { panel: 'yatay', heightM: 0, tau: 0, efficiency: 0.3 },
-  mars: { panel: 'yatay', heightM: 0, tau: 0.5, efficiency: 0.3 },
+  mars: { panel: 'yatay', heightM: 0, tau: 0.5, efficiency: 0.3, dust: 'iklim' },
 }
 
 /** Gezegen etiketlerini her karede ekran koordinatına taşır (drei Html yerine) */
@@ -39,7 +42,70 @@ function LabelTracker({ refs }: { refs: Record<BodyId, React.RefObject<HTMLDivEl
   return null
 }
 
-const HOME: [number, number, number, number, number, number] = [0, 1.2, 9, 0, 0, 0]
+/** Paylaşılabilir bağlantı: görünüm durumu adres satırında tutulur */
+interface UrlState {
+  body?: BodyId
+  mode?: 'beam' | 'site'
+  pick?: Pt
+  tx?: Pt
+  rx?: Pt
+  h?: number
+  panel?: SimOptions['panel']
+  tech?: BeamConfig['tech']
+  tower?: number
+}
+
+function parsePt(v: string | null): Pt | undefined {
+  if (!v) return undefined
+  const [a, b] = v.split(',').map(Number)
+  return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) <= 90 ? { lat: a, lon: b } : undefined
+}
+
+function readUrl(): UrlState {
+  const q = new URLSearchParams(window.location.search)
+  const body = q.get('b')
+  const num = (k: string) => (q.get(k) !== null && Number.isFinite(+q.get(k)!) ? +q.get(k)! : undefined)
+  const panel = q.get('panel')
+  const tech = q.get('tech')
+  const mode = q.get('mode')
+  return {
+    body: body === 'moon' || body === 'mars' ? body : undefined,
+    mode: mode === 'beam' || mode === 'site' ? mode : undefined,
+    pick: parsePt(q.get('p')),
+    tx: parsePt(q.get('tx')),
+    rx: parsePt(q.get('rx')),
+    h: num('h'),
+    panel: panel === 'yatay' || panel === 'dikey' || panel === 'takip' ? panel : undefined,
+    tech: tech === 'lazer' || tech === 'mikrodalga' ? tech : undefined,
+    tower: num('tower'),
+  }
+}
+
+const ptStr = (p: Pt) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`
+
+/**
+ * Mobilde panel ekranın alt yarısını kaplar: görüntü yukarı kaydırılır ki odaklanan nokta görünür kalsın.
+ * Projeksiyon üzerinden yapıldığı için tıklama (ışın izleme) doğru kalır.
+ */
+function ViewShift({ active }: { active: boolean }) {
+  const camera = useThree((s) => s.camera)
+  const size = useThree((s) => s.size)
+  useEffect(() => {
+    const cam = camera as THREE.PerspectiveCamera
+    const shift = active && size.width < 760 ? Math.round(size.height * 0.24) : 0
+    if (shift) cam.setViewOffset(size.width, size.height, 0, shift, size.width, size.height)
+    else cam.clearViewOffset()
+    cam.updateProjectionMatrix()
+  }, [camera, size, active])
+  return null
+}
+
+/** Genel görünüm: dar (dikey) ekranda iki gezegen de sığsın diye kamera geri çekilir */
+const homeView = (): [number, number, number, number, number, number] => {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight)
+  // Yatay görüş açısına iki gezegen (x = ±4,05) sığmalı: z = 4,4 / (tan(22,5°) · en-boy)
+  return [0, 1.2, Math.max(9, 10.6 / aspect), 0, 0, 0]
+}
 
 export default function App() {
   const controls = useRef<CameraControls>(null)
@@ -58,8 +124,83 @@ export default function App() {
   })
   const [beamNext, setBeamNext] = useState<'tx' | 'rx'>('tx')
   const [beamCfg, setBeamCfg] = useState<BeamConfig>(DEFAULT_BEAM)
+  const [siteMode, setSiteMode] = useState(false)
+  const [siteQuery, setSiteQuery] = useState<SiteQuery>(DEFAULT_SITE_QUERY)
+  const [siteResults, setSiteResults] = useState<SiteResult[]>([])
   const [data, setData] = useState<NasaData | null>(null)
   const [dataError, setDataError] = useState(false)
+
+  // Açılışta adres satırındaki durumu uygula
+  useEffect(() => {
+    const u = readUrl()
+    if (!u.body) return
+    // Kamera kontrolü tuval kurulunca hazır olur; o zamana kadar bekle
+    const later = (fn: () => void) => {
+      const t = () => (controls.current ? setTimeout(fn, 100) : setTimeout(t, 100))
+      t()
+    }
+    const id = u.body
+    setFocus(id)
+    if (u.mode === 'beam') {
+      setBeamMode(true)
+      setBeamPts((s) => ({ ...s, [id]: { tx: u.tx ?? null, rx: u.rx ?? null } }))
+      setBeamCfg((c) => ({
+        ...c,
+        ...(u.tech ? { tech: u.tech, ...TECH_DEFAULTS[u.tech] } : {}),
+        ...(u.tower !== undefined ? { towerM: u.tower } : {}),
+      }))
+      if (u.tx && u.rx) {
+        const mid = slerp(u.tx, u.rx, 0.5)
+        later(() => flyTo(id, mid.lat, mid.lon, 1 + Math.max(0.03, angularDistance(u.tx!, u.rx!) * 3)))
+      }
+    } else if (u.mode === 'site' && id === 'moon') {
+      setSiteMode(true)
+      later(() => flyTo('moon', -89.5, 0, 1.6))
+    } else if (u.pick) {
+      const p = u.pick
+      setPicks((s) => ({ ...s, [id]: { lat: p.lat, lon: p.lon } }))
+      setOptsState((s) => ({ ...s, [id]: { ...s[id], ...(u.h !== undefined ? { heightM: u.h } : {}), ...(u.panel ? { panel: u.panel } : {}) } }))
+      later(() => flyTo(id, p.lat, p.lon, Math.abs(p.lat) > 80 ? 1.25 : 3))
+    } else {
+      later(() => flyTo(id, 15, 0, 3.4))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Durumu adres satırına yaz (geçmişe yeni kayıt eklemeden)
+  useEffect(() => {
+    const q = new URLSearchParams()
+    const lang = new URLSearchParams(window.location.search).get('lang')
+    if (lang) q.set('lang', lang)
+    if (focus) {
+      q.set('b', focus)
+      if (beamMode) {
+        q.set('mode', 'beam')
+        const { tx, rx } = beamPts[focus]
+        if (tx) q.set('tx', ptStr(tx))
+        if (rx) q.set('rx', ptStr(rx))
+        q.set('tech', beamCfg.tech)
+        q.set('tower', String(beamCfg.towerM))
+      } else if (siteMode) {
+        q.set('mode', 'site')
+      } else if (picks[focus]) {
+        q.set('p', ptStr(picks[focus]!))
+        q.set('h', String(opts[focus].heightM))
+        q.set('panel', opts[focus].panel)
+      }
+    }
+    const str = q.toString().replace(/%2C/g, ',')
+    const url = `${window.location.pathname}${str ? `?${str}` : ''}`
+    if (url !== window.location.pathname + window.location.search) window.history.replaceState(null, '', url)
+  }, [focus, beamMode, siteMode, beamPts, beamCfg.tech, beamCfg.towerM, picks, opts])
+
+  const [copied, setCopied] = useState(false)
+  const copyLink = () => {
+    navigator.clipboard?.writeText(window.location.href).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    })
+  }
 
   useEffect(() => {
     loadNasaData().then(setData, (e) => {
@@ -78,10 +219,10 @@ export default function App() {
 
   // Isı haritası: panel tipi ve τ'ya göre; rakım ve kutup aydınlanması veriden gelir
   const heatPanel = focus ? opts[focus].panel : 'yatay'
-  const heatTau = focus ? opts[focus].tau : 0
+  const heatTau = focus ? (opts[focus].dust === 'sabit' ? opts[focus].tau : -1) : 0
   const heat = useMemo(() => {
     if (!showHeat || !focus || !data) return null
-    return buildHeatMap(focus, { ...opts[focus], panel: heatPanel, tau: heatTau }, data)
+    return buildHeatMap(focus, { ...opts[focus], panel: heatPanel }, data)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showHeat, focus, heatPanel, heatTau, data])
 
@@ -108,7 +249,7 @@ export default function App() {
     const c = controls.current
     if (!c) return
     if (!focus) {
-      c.setLookAt(...HOME, true)
+      c.setLookAt(...homeView(), true)
       return
     }
     const b = BODIES[focus]
@@ -146,6 +287,24 @@ export default function App() {
     flyTo(id, mid.lat, mid.lon, 1 + Math.max(0.03, ang * 3))
   }
 
+  /** Bulunan yere uç ve noktayı analiz panelinde aç (kule yüksekliğiyle) */
+  const showSite = (r: SiteResult, rank: number) => {
+    setSiteMode(false)
+    setBeamMode(false)
+    setPicks((s) => ({ ...s, moon: { lat: r.lat, lon: r.lon, name: tt(`En iyi yer #${rank}`, `Best site #${rank}`), note: tt(`${siteQuery.towerM} m kuleyle arama sonucu.`, `Search result for a ${siteQuery.towerM} m tower.`) } }))
+    setOptsState((s) => ({ ...s, moon: { ...s.moon, heightM: siteQuery.towerM, panel: 'dikey' } }))
+    flyTo('moon', r.lat, r.lon, 1.25)
+  }
+
+  /** Bulunan yerden hedefe ışınlama senaryosu kur */
+  const beamSite = (r: SiteResult) => {
+    if (!siteQuery.target) return
+    setSiteMode(false)
+    setBeamMode(true)
+    setBeamCfg((c) => ({ ...c, towerM: siteQuery.towerM, powerKW: Math.round(r.sourceKW) }))
+    runScenario('moon', { name: '', note: '', tx: { lat: r.lat, lon: r.lon }, rx: siteQuery.target })
+  }
+
   const beamClear = useMemo(() => {
     if (!focus || !data) return null
     const { tx, rx } = beamPts[focus]
@@ -157,7 +316,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Canvas camera={{ position: [0, 1.2, 9], fov: 45, near: 0.0005, far: 500 }} gl={{ logarithmicDepthBuffer: true }} dpr={[1, 2]} onCreated={(s) => { if (import.meta.env.DEV) (window as unknown as { __r3f: unknown }).__r3f = s }}>
+      <Canvas camera={{ position: homeView().slice(0, 3) as [number, number, number], fov: 45, near: 0.0005, far: 500 }} gl={{ logarithmicDepthBuffer: true }} dpr={[1, 2]} onCreated={(s) => { if (import.meta.env.DEV) (window as unknown as { __r3f: unknown }).__r3f = s }}>
         <color attach="background" args={['#03040a']} />
         <ambientLight intensity={0.22} />
         <directionalLight position={[8, 3, 6]} intensity={3} />
@@ -177,16 +336,31 @@ export default function App() {
                 setRotTarget(null)
                 setFocus(id)
               }}
-              onPick={(lat, lon) => (beamMode ? setBeamPoint(id, beamNext, { lat, lon }) : applyPick(id, { lat, lon }))}
+              onPick={(lat, lon) =>
+                siteMode
+                  ? setSiteQuery((q) => ({ ...q, target: { lat, lon }, pole: lat < 0 ? 's' : 'n' }))
+                  : beamMode
+                    ? setBeamPoint(id, beamNext, { lat, lon })
+                    : applyPick(id, { lat, lon })
+              }
               beam={beamMode && focus === id ? { ...beamPts[id], clear: beamClear } : null}
+              markers={
+                siteMode && id === 'moon'
+                  ? [
+                      ...siteResults.map((r, i) => ({ lat: r.lat, lon: r.lon, color: SITE_COLORS[i] })),
+                      ...(siteQuery.target ? [{ ...siteQuery.target, color: '#00e5ff' }] : []),
+                    ]
+                  : undefined
+              }
             />
           ))}
         </Suspense>
         <LabelTracker refs={{ moon: moonLabel, mars: marsLabel }} />
+        <ViewShift active={!!focus && (beamMode || siteMode || !!pick)} />
         <CameraControls
           ref={controls}
           minDistance={focusedBody ? focusedBody.sceneRadius * 1.004 : 3}
-          maxDistance={20}
+          maxDistance={30}
           smoothTime={0.6}
         />
       </Canvas>
@@ -195,10 +369,23 @@ export default function App() {
         <div className="brand">
           <span className="logo">☀</span>
           <div>
-            <div className="title">Ay &amp; Mars Enerji Atlası</div>
-            <div className="subtitle">Güneş enerjisi santrali nereye kurulmalı?</div>
+            <div className="title">{tt('Ay & Mars Enerji Atlası', 'Moon & Mars Energy Atlas')}</div>
+            <div className="subtitle">{tt('Güneş enerjisi santrali nereye kurulmalı?', 'Where should a solar power plant go?')}</div>
           </div>
         </div>
+        <button
+          className="lang"
+          title={tt('Switch to English', 'Türkçeye geç')}
+          onClick={() => {
+            const next = getLang() === 'tr' ? 'en' : 'tr'
+            setLang(next)
+            const q = new URLSearchParams(window.location.search)
+            q.set('lang', next)
+            window.location.search = q.toString().replace(/%2C/g, ',')
+          }}
+        >
+          {getLang() === 'tr' ? 'EN' : 'TR'}
+        </button>
         {focus && (
           <div className="toolbar">
             <button
@@ -206,9 +393,10 @@ export default function App() {
                 setFocus(null)
                 setShowHeat(false)
                 setBeamMode(false)
+                setSiteMode(false)
               }}
             >
-              ← Tüm gezegenler
+              ← {tt('Tüm gezegenler', 'All bodies')}
             </button>
             <select
               value=""
@@ -217,24 +405,47 @@ export default function App() {
                 if (p) goToPreset(focus, p)
               }}
             >
-              <option value="" disabled>Önemli bölgeler…</option>
+              <option value="" disabled>{tt('Önemli bölgeler…', 'Key sites…')}</option>
               {BODIES[focus].presets.map((p, i) => (
                 <option key={p.name} value={i}>{p.name}</option>
               ))}
             </select>
             <button className={showHeat ? 'active' : ''} disabled={!data} onClick={() => setShowHeat((v) => !v)}>
-              {showHeat ? 'Isı haritasını gizle' : 'Isı haritasını göster'}
+              {showHeat ? tt('Isı haritasını gizle', 'Hide heat map') : tt('Isı haritasını göster', 'Show heat map')}
             </button>
-            <button className={beamMode ? 'active beam' : 'beam'} disabled={!data} onClick={() => setBeamMode((v) => !v)}>
-              ⚡ {beamMode ? 'Işınlamadan çık' : 'Enerji ışınlama'}
+            <button
+              className={beamMode ? 'active beam' : 'beam'}
+              disabled={!data}
+              onClick={() => {
+                setSiteMode(false)
+                setBeamMode((v) => !v)
+              }}
+            >
+              ⚡ {beamMode ? tt('Işınlamadan çık', 'Exit beaming') : tt('Enerji ışınlama', 'Power beaming')}
             </button>
+            <button onClick={copyLink} title={tt('Bu görünümün bağlantısını kopyala', 'Copy a link to this view')}>
+              {copied ? tt('✓ Kopyalandı', '✓ Copied') : tt('🔗 Paylaş', '🔗 Share')}
+            </button>
+            {focus === 'moon' && (
+              <button
+                className={siteMode ? 'active site' : 'site'}
+                disabled={!data?.polarDem}
+                onClick={() => {
+                  setBeamMode(false)
+                  if (!siteMode) flyTo('moon', siteQuery.pole === 's' ? -89.5 : 89.5, 0, 1.6)
+                  setSiteMode((v) => !v)
+                }}
+              >
+                🔍 {siteMode ? tt('Aramayı kapat', 'Close search') : tt('En iyi yeri bul', 'Find best site')}
+              </button>
+            )}
           </div>
         )}
       </header>
 
       {showHeat && heat && focus && (
         <div className="legend">
-          <div className="legend-title">Ortalama güneş gücü · {PANEL_LABELS[opts[focus].panel]}</div>
+          <div className="legend-title">{tt('Ortalama güneş gücü', 'Mean solar power')} · {PANEL_LABELS[opts[focus].panel]}</div>
           <div
             className="legend-bar"
             style={{
@@ -247,8 +458,10 @@ export default function App() {
           </div>
           <div className="legend-note">
             {focus === 'mars'
-              ? 'Enlem + MOLA rakımı (yüksek bölgelerde toz kolonu incelir).'
-              : 'Enlem geometrisi; 85°\'den sonraki kutup bölgeleri LRO ölçümüyle hesaplanıyor.'}
+              ? opts.mars.dust === 'sabit'
+                ? tt('Enlem + MOLA rakımı (yüksek bölgelerde toz kolonu incelir).', 'Latitude + MOLA elevation (less dust overhead at high elevation).')
+                : tt('Enlem + MOLA rakımı + enlem/mevsime göre toz iklimi.', 'Latitude + MOLA elevation + dust climate by latitude and season.')
+              : tt("Enlem geometrisi; 85°'den sonraki kutup bölgeleri LRO ölçümüyle hesaplanıyor.", 'Latitude geometry; polar regions beyond 85° use LRO measurements.')}
           </div>
         </div>
       )}
@@ -261,22 +474,24 @@ export default function App() {
           style={{ display: focus ? 'none' : 'block' }}
         >
           <div className="planet-name">{BODIES[id].name}</div>
-          <div className="planet-hint">incelemek için tıkla</div>
+          <div className="planet-hint">{tt('incelemek için tıkla', 'click to explore')}</div>
         </div>
       ))}
 
-      {!focus && <div className="hint">İncelemek istediğin gökcismine tıkla</div>}
+      {!focus && <div className="hint">{tt('İncelemek istediğin gökcismine tıkla', 'Click a body to explore it')}</div>}
       <div className="credits">
         {dataError
-          ? 'NASA verisi bulunamadı: tahmini model kullanılıyor (npm run data)'
-          : 'Veri: NASA LRO LOLA/LROC · MGS MOLA · Viking MDIM2.1 (USGS)'}
+          ? tt('NASA verisi bulunamadı: tahmini model kullanılıyor (npm run data)', 'NASA data not found: using the estimated model (npm run data)')
+          : tt('Veri', 'Data') + ': NASA LRO LOLA/LROC · MGS MOLA · Viking MDIM2.1 (USGS)'}
       </div>
       {focus && beamMode && (
         <div className="hint">
-          {beamNext === 'tx' ? 'Verici kulesinin yerine tıkla' : 'Alıcının yerine tıkla'} · tekerlekle yüzeye kadar yakınlaşabilirsin
+          {beamNext === 'tx' ? tt('Verici kulesinin yerine tıkla', 'Click where the transmitter tower goes') : tt('Alıcının yerine tıkla', 'Click where the receiver goes')} ·{' '}
+          {tt('tekerlekle yüzeye kadar yakınlaşabilirsin', 'scroll to zoom down to the surface')}
         </div>
       )}
-      {focus && !beamMode && !pick && <div className="hint">Analiz için yüzeyde bir noktaya tıkla · sürükleyerek döndür · tekerlekle yakınlaş</div>}
+      {focus && siteMode && <div className="hint">{tt('Hedefi değiştirmek için yüzeye ya da haritaya tıkla', 'Click the surface or the map to move the target')}</div>}
+      {focus && !beamMode && !siteMode && !pick && <div className="hint">{tt('Analiz için yüzeyde bir noktaya tıkla · sürükleyerek döndür · tekerlekle yakınlaş', 'Click a point on the surface to analyse it · drag to rotate · scroll to zoom')}</div>}
 
       {focusedBody && focus && beamMode && (
         <BeamPanel
@@ -294,7 +509,20 @@ export default function App() {
         />
       )}
 
-      {focusedBody && pick && focus && !beamMode && (
+      {focus === 'moon' && siteMode && data && (
+        <SitePanel
+          data={data}
+          query={siteQuery}
+          setQuery={setSiteQuery}
+          results={siteResults}
+          setResults={setSiteResults}
+          onShowSite={(r) => showSite(r, siteResults.indexOf(r) + 1)}
+          onBeamSite={beamSite}
+          onClose={() => setSiteMode(false)}
+        />
+      )}
+
+      {focusedBody && pick && focus && !beamMode && !siteMode && (
         <AnalysisPanel
           body={focusedBody}
           pick={pick}

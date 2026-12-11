@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { polarPixel, polarToLatLon, type NasaData } from './data'
 import { colorScale } from './textures'
 import type { Viewshed } from './horizon'
+import { tt } from './i18n'
 
 export interface MapMarker {
   lat: number
@@ -137,7 +138,8 @@ export function PolarMap({ data, center, markers, line, winPx = 500, onPick, cap
         }}
       />
       <div className="cap">
-        {p.pole === 's' ? 'Güney' : 'Kuzey'} kutbu, yaklaşık {Math.round(km)} × {Math.round(km)} km · Sarı = sürekli güneş, lacivert = kalıcı gölge
+        {p.pole === 's' ? tt('Güney kutbu', 'South pole') : tt('Kuzey kutbu', 'North pole')}, {tt('yaklaşık', 'about')} {Math.round(km)} × {Math.round(km)} km ·{' '}
+        {tt('Sarı = sürekli güneş, lacivert = kalıcı gölge', 'yellow = constant sun, navy = permanent shadow')}
         {caption ? ` · ${caption}` : ''}
       </div>
     </div>
