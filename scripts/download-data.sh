@@ -1,0 +1,24 @@
+#!/usr/bin/env sh
+# Ham NASA/USGS verisini raw-data/ klasörüne indirir (~111 MB).
+# Ardından: npm run data
+set -e
+mkdir -p raw-data
+cd raw-data
+UA="enerji-atlasi/0.1"
+get() { curl -sSfL -A "$UA" -o "$1" "$2"; echo "indirildi: $1"; }
+
+SVS=https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720
+get lroc_color_2k.jpg "$SVS/lroc_color_2k.jpg"
+get ldem_4.tif        "$SVS/ldem_4.tif"
+
+MOLA=https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg004
+get megt90n000cb.img "$MOLA/megt90n000cb.img"
+get megt90n000cb.lbl "$MOLA/megt90n000cb.lbl"
+
+get mars_viking_3840.jpg "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1f/Mars_Viking_MDIM21_ClrMosaic_1km.jpg/3840px-Mars_Viking_MDIM21_ClrMosaic_1km.jpg"
+
+ILL=https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/extras/illumination/img
+for p in 85s 85n; do
+  get "avgvisib_${p}_060m_201608.img" "$ILL/avgvisib_${p}_060m_201608.img"
+  get "avgvisib_${p}_060m_201608.lbl" "$ILL/avgvisib_${p}_060m_201608.lbl"
+done

@@ -1,0 +1,15 @@
+{
+  "elev": {
+    "width": 1440,
+    "height": 720,
+    "unit": "m"
+  },
+  "moonIllum": {
+    "size": 1264,
+    "pixelM": 240,
+    "centerPix": 631.5,
+    "radiusKm": 1737.4,
+    "minAbsLat": 85,
+    "source": "LRO LOLA AVGVISIB_85x_060M_201608 (Mazarico et al. 2011)"
+  }
+}
