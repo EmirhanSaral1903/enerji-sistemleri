@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react'
 import type { BodyId } from './bodies'
 import type { HorizonProfile } from './horizon'
 import { fmt, fmtHours, fmtMass, getLang, pct, tt } from './i18n'
-import { simulateMission } from './mission'
+import { findLightestSystem, simulateMission } from './mission'
+import { run } from './workerClient'
 import type { SimOptions, SimResult, Sizing } from './solar'
 import { TimeChart } from './TimeChart'
+import { STORM_2018 } from './dust2018'
 
 interface Props {
   body: BodyId
@@ -35,6 +37,7 @@ export function MissionTimeline(p: Props) {
   const [days, setDays] = useState(p.body === 'moon' ? 365 : 687)
   const [scale, setScale] = useState(1)
   const [pScale, setPScale] = useState(1)
+  const [storm, setStorm] = useState(false)
   const isMars = p.body === 'mars'
 
   const storageKWh = p.size.storageKWh * scale
@@ -54,13 +57,14 @@ export function MissionTimeline(p: Props) {
       elevationM: p.elevationM,
       dust: p.opts.dust,
       tau: p.opts.tau,
+      storm2018: isMars && storm,
       loadKW: p.loadKW,
       panelAreaM2: p.size.panelAreaM2,
       storageKWh,
       heaterW: p.size.heaterW,
       stepH: isMars ? 0.5 : 1,
     }
-  }, [p.body, p.lat, p.lon, startMs, days, p.opts, p.res.thermalLoss, p.horizon, p.horizonDeg, p.elevationM, p.loadKW, p.size, storageKWh, isMars])
+  }, [p.body, p.lat, p.lon, startMs, days, p.opts, p.res.thermalLoss, p.horizon, p.horizonDeg, p.elevationM, p.loadKW, p.size, storageKWh, isMars, storm])
   const result = useMemo(() => (base ? simulateMission({ ...base, panelAreaM2: base.panelAreaM2 * pScale }) : null), [base, pScale])
   // Kesinti varsa: bu takvimde kesintisiz çalışan en hafif panel + batarya bileşimi (yakıt hücresi kütlesiyle)
   const [fix, setFix] = useState<{ key: unknown; p: number; b: number; massKg: number } | 'none' | null>(null)
@@ -68,20 +72,30 @@ export function MissionTimeline(p: Props) {
   const findFix = () => {
     if (!base) return
     setBusy(true)
-    setTimeout(() => {
-      let best: { key: unknown; p: number; b: number; massKg: number } | null = null
-      for (const ps of PANEL_SCALES)
-        for (const bs of STORAGE_SCALES) {
-          const mass = p.size.panelAreaM2 * ps * 2.5 + (p.size.storageKWh * bs * 1000) / 600
-          if (best && mass >= best.massKg) continue
-          const r = simulateMission({ ...base, panelAreaM2: p.size.panelAreaM2 * ps, storageKWh: p.size.storageKWh * bs })
-          if (r.unmetH === 0) best = { key: base, p: ps, b: bs, massKg: mass }
-        }
-      setFix(best ?? 'none')
+    const key = base
+    const args = { base: { ...base, panelAreaM2: p.size.panelAreaM2, storageKWh: p.size.storageKWh }, p: PANEL_SCALES, b: STORAGE_SCALES }
+    run('missionFix', args, () => findLightestSystem(args.base, args.p, args.b)).then((best) => {
+      setFix(best ? { ...best, key } : 'none')
       setBusy(false)
-    }, 20)
+    })
   }
   const fixNow = fix === 'none' || (fix && fix.key === base) ? fix : null
+
+  // Fırtına: en kötü sol ile fırtına öncesi ortalamanın oranı (Opportunity ~%4 görmüştü)
+  const stormRatio = useMemo(() => {
+    if (!result || !storm) return null
+    const perDay = 24 / result.stepH
+    const dayMean = (ms: number, n: number) => {
+      const i0 = Math.round((ms - result.startMs) / 3600e3 / result.stepH)
+      if (i0 < 0 || i0 + n * perDay > result.genKW.length) return null
+      let s = 0
+      for (let i = i0; i < i0 + n * perDay; i++) s += result.genKW[i]
+      return s / (n * perDay)
+    }
+    const before = dayMean(STORM_2018.startMs - 20 * 86400e3, 15)
+    const worst = dayMean(STORM_2018.peakMs - 86400e3, 3)
+    return before && worst !== null ? worst / before : null
+  }, [result, storm])
 
   const dateFmt = new Intl.DateTimeFormat(getLang() === 'en' ? 'en-GB' : 'tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
   const daysFrom = (ms: number) => (ms - startMs) / 86400e3
@@ -138,6 +152,32 @@ export function MissionTimeline(p: Props) {
           </select>
         </label>
       </div>
+      {isMars && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={storm}
+            onChange={(e) => {
+              setStorm(e.target.checked)
+              if (e.target.checked) {
+                setStartMs(STORM_2018.replayStartMs)
+                setDays(STORM_2018.replayDays)
+              }
+            }}
+          />
+          {tt('2018 küresel toz fırtınasını oynat (Opportunity’yi susturan fırtına)', 'Replay the 2018 global dust storm (the one that silenced Opportunity)')}
+        </label>
+      )}
+      {storm && result && (
+        <p className="muted" style={{ marginTop: 0 }}>
+          {tt('Bu noktada en yüksek toz optik derinliği', 'Peak dust optical depth here')}: <b>τ ≈ {fmt(result.tauMax, 1)}</b>.{' '}
+          {stormRatio !== null &&
+            tt(
+              `Fırtınanın doruğunda (10 Haziran 2018) panel üretimi fırtına öncesine göre %${fmt(stormRatio * 100, 1)} düzeyine iniyor. Opportunity'nin üretimi fırtına başında 645 Wh/sol'dü, 10 Haziran'da 22 Wh/sol'e indi (≈%3,4).`,
+              `At the storm peak (10 June 2018) panel output falls to ${fmt(stormRatio * 100, 1)}% of the pre-storm level. Opportunity went from 645 Wh/sol at the start of the storm to 22 Wh/sol on 10 June (≈3.4%).`,
+            )}
+        </p>
+      )}
       {!result ? (
         <p className="warn">{tt('Bu noktada panel üretimi yok; takvim hesaplanamaz.', 'No panel output here; the timeline cannot be computed.')}</p>
       ) : (
@@ -227,12 +267,17 @@ export function MissionTimeline(p: Props) {
           </div>
           <p className="muted">
             {tt('Karanlık dönem sayısı', 'Dark spells')}: <b>{result.darkSpells}</b>.{' '}
+            {result.eclipseH > 0 && (
+              <>
+                {tt('Ay tutulmalarında güneşsiz geçen süre', 'Time without sun during lunar eclipses')}: <b>{fmtHours(result.eclipseH)}</b>.{' '}
+              </>
+            )}
             {p.onJumpTime && tt('Grafiğe tıklayınca güneş zamanı o ana gider. ', 'Click the chart to jump the sun time to that moment. ')}
             {isMars
               ? tt('Mars’ta güneşin yeri Mars24 algoritmasıyla, toz o tarihin Ls değerine göre hesaplanır.', 'On Mars the Sun follows the Mars24 algorithm and dust follows the Ls of each date.')
               : p.horizon
-                ? tt('Ay kutbunda güneşin gerçek yönü LOLA arazi ufkuyla karşılaştırılır. Ay tutulmaları (Dünya gölgesi) dahil değildir.', 'At the lunar pole the real direction of the Sun is checked against the LOLA terrain horizon. Lunar eclipses (Earth’s shadow) are not included.')
-                : tt('Ay tutulmaları (Dünya gölgesi) dahil değildir.', 'Lunar eclipses (Earth’s shadow) are not included.')}
+                ? tt('Ay kutbunda güneşin gerçek yönü LOLA arazi ufkuyla karşılaştırılır; Ay tutulmaları (Dünya gölgesi) dahildir.', 'At the lunar pole the real direction of the Sun is checked against the LOLA terrain horizon; lunar eclipses (Earth’s shadow) are included.')
+                : tt('Ay tutulmaları (Dünya gölgesi) dahildir.', 'Lunar eclipses (Earth’s shadow) are included.')}
           </p>
         </>
       )}

@@ -1,6 +1,8 @@
 import { angularDistance, DEFAULT_BEAM, lineOfSight, type Pt } from './beam'
 import { BODIES } from './bodies'
 import type { NasaData } from './data'
+import { earthVisibility } from './earth'
+import { computeHorizon } from './horizon'
 import { tt } from './i18n'
 
 /*
@@ -43,6 +45,20 @@ export interface RegionAnalysis {
   nearestPsrKm: number
   reachablePsr: Pt | null
   reachablePsrKm: number
+  /** 2027–2028 boyunca Dünya'nın (10 m direkten) görünme oranı ve en uzun iletişim kesintisi */
+  earthFraction: number
+  earthOutageH: number
+  /** 0..1 bileşik puan: güneş %40, Dünya görünürlüğü %30, ışınla ulaşılan gölgeye yakınlık %30 */
+  score: number
+}
+
+/** Bileşik puan ağırlıkları */
+export const SCORE_WEIGHTS = { sun: 0.4, earth: 0.3, psr: 0.3 }
+const EARTH_START = Date.UTC(2027, 0, 1)
+
+function scoreOf(a: RegionAnalysis): number {
+  const psr = Number.isFinite(a.reachablePsrKm) ? Math.max(0, 1 - a.reachablePsrKm / 15) : 0
+  return SCORE_WEIGHTS.sun * a.bestSun + SCORE_WEIGHTS.earth * a.earthFraction + SCORE_WEIGHTS.psr * psr
 }
 
 const DEG = Math.PI / 180
@@ -81,6 +97,9 @@ export function analyzeRegion(d: NasaData, region: ArtemisRegion, opts: { search
     nearestPsrKm: Infinity,
     reachablePsr: null,
     reachablePsrKm: Infinity,
+    earthFraction: 0,
+    earthOutageH: 0,
+    score: 0,
   }
   const c = pixel(d, region.pt)
   if (!c || !d.polarDem) return out
@@ -125,6 +144,10 @@ export function analyzeRegion(d: NasaData, region: ArtemisRegion, opts: { search
     const gx = (dem[bestI + 1] - dem[bestI - 1]) / (2 * m.pixelM)
     const gy = (dem[bestI + N] - dem[bestI - N]) / (2 * m.pixelM)
     out.bestSlopeDeg = Math.atan(Math.hypot(gx, gy)) / DEG
+    const h = computeHorizon(d, out.best.lat, out.best.lon, 10)
+    const ev = earthVisibility(out.best.lat, out.best.lon, h, EARTH_START, 730, 3)
+    out.earthFraction = ev.fraction
+    out.earthOutageH = ev.longestOutage?.hours ?? 0
   }
 
   // Kalıcı gölge (LRO görünürlüğü 0) hücreleri
@@ -141,7 +164,10 @@ export function analyzeRegion(d: NasaData, region: ArtemisRegion, opts: { search
       if (illum[l * N + s] === 0) psr.push({ l, s, d2: (l - ol) ** 2 + (s - os) ** 2 })
     }
   out.psrKm2 = psr.length * pxKm * pxKm
-  if (!psr.length || !out.best) return out
+  if (!psr.length || !out.best) {
+    out.score = scoreOf(out)
+    return out
+  }
   psr.sort((a, b) => a.d2 - b.d2)
   out.nearestPsr = toPt(d, psr[0].l, psr[0].s)
   out.nearestPsrKm = angularDistance(out.best, out.nearestPsr) * R_KM
@@ -156,5 +182,6 @@ export function analyzeRegion(d: NasaData, region: ArtemisRegion, opts: { search
       break
     }
   }
+  out.score = scoreOf(out)
   return out
 }

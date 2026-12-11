@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
+import { useEffect, useState } from 'react'
+import { run } from './workerClient'
 import type { Pt } from './beam'
 import type { NasaData } from './data'
-import { analyzeRegion, ARTEMIS_REGIONS, type RegionAnalysis } from './artemis'
-import { fmt, fmtLatLon, pct, tt } from './i18n'
+import { analyzeRegion, ARTEMIS_REGIONS, SCORE_WEIGHTS, type RegionAnalysis } from './artemis'
+import { fmt, fmtHours, fmtLatLon, pct, tt } from './i18n'
 import { PolarMap } from './PolarMap'
 
 interface Props {
@@ -15,12 +16,30 @@ interface Props {
 export const ARTEMIS_COLOR = '#7fd1ff'
 
 export function ArtemisPanel({ data, onAnalyze, onBeam, onClose }: Props) {
-  const rows = useMemo(() => {
-    const all = ARTEMIS_REGIONS.map((r) => analyzeRegion(data, r))
-    return all.sort((a, b) => Number(b.covered) - Number(a.covered) || b.bestSun - a.bestSun)
+  const [rows, setRows] = useState<RegionAnalysis[] | null>(null)
+  useEffect(() => {
+    let live = true
+    run('artemis', null, () => ARTEMIS_REGIONS.map((r) => analyzeRegion(data, r))).then((all) => {
+      if (!live) return
+      // İşçiden gelen bölge adları işçinin dilinde olabilir: yerel tanımla değiştir
+      const local = all.map((a) => ({ ...a, region: ARTEMIS_REGIONS.find((r) => r.id === a.region.id) ?? a.region }))
+      setRows(local.sort((a, b) => Number(b.covered) - Number(a.covered) || b.score - a.score))
+    })
+    return () => {
+      live = false
+    }
   }, [data])
+  if (!rows)
+    return (
+      <aside className="panel">
+        <button className="close" onClick={onClose} aria-label={tt('Kapat', 'Close')}>×</button>
+        <h2>🚀 {tt('Artemis III aday bölgeleri', 'Artemis III candidate regions')}</h2>
+        <p className="muted">{tt('Bölgeler LRO verisiyle analiz ediliyor…', 'Analysing the regions with LRO data…')}</p>
+      </aside>
+    )
   const bestSun = Math.max(...rows.map((r) => r.bestSun))
   const bestPsr = Math.max(...rows.map((r) => r.psrKm2))
+  const bestEarth = Math.max(...rows.map((r) => r.earthFraction))
 
   return (
     <aside className="panel">
@@ -31,6 +50,10 @@ export function ArtemisPanel({ data, onAnalyze, onBeam, onClose }: Props) {
         {tt(
           "NASA'nın Ekim 2024'te açıkladığı dokuz aday iniş bölgesi. Her bölge için LRO verisiyle en aydınlık düz nokta (eğim ≤ 10°), çevredeki kalıcı gölge ve 50 m kuleden ışınla ulaşılabilen en yakın gölge hesaplanır.",
           'The nine candidate landing regions NASA announced in October 2024. For each, LRO data gives the best-lit flat spot (slope ≤ 10°), the permanent shadow around it, and the nearest shadow a 50 m tower can beam into.',
+        )}{' '}
+        {tt(
+          `Bölgeler bileşik puana göre sıralanır: güneş %${SCORE_WEIGHTS.sun * 100}, Dünya görünürlüğü (2027–2028, iletişim) %${SCORE_WEIGHTS.earth * 100}, ışınla ulaşılan gölgeye yakınlık %${SCORE_WEIGHTS.psr * 100}.`,
+          `Regions are ranked by a combined score: sun ${SCORE_WEIGHTS.sun * 100}%, Earth visibility (2027–2028, communication) ${SCORE_WEIGHTS.earth * 100}%, closeness of beam-reachable shadow ${SCORE_WEIGHTS.psr * 100}%.`,
         )}
       </p>
 
@@ -47,7 +70,7 @@ export function ArtemisPanel({ data, onAnalyze, onBeam, onClose }: Props) {
 
       <ol className="site-list" style={{ marginTop: 12 }}>
         {rows.map((r) => (
-          <RegionCard key={r.region.id} r={r} topSun={r.bestSun === bestSun} topPsr={r.psrKm2 === bestPsr} onAnalyze={onAnalyze} onBeam={onBeam} />
+          <RegionCard key={r.region.id} r={r} topSun={r.bestSun === bestSun} topPsr={r.psrKm2 === bestPsr} topEarth={r.earthFraction === bestEarth} onAnalyze={onAnalyze} onBeam={onBeam} />
         ))}
       </ol>
       <p className="muted">
@@ -60,7 +83,21 @@ export function ArtemisPanel({ data, onAnalyze, onBeam, onClose }: Props) {
   )
 }
 
-function RegionCard({ r, topSun, topPsr, onAnalyze, onBeam }: { r: RegionAnalysis; topSun: boolean; topPsr: boolean; onAnalyze: Props['onAnalyze']; onBeam: Props['onBeam'] }) {
+function RegionCard({
+  r,
+  topSun,
+  topPsr,
+  topEarth,
+  onAnalyze,
+  onBeam,
+}: {
+  r: RegionAnalysis
+  topSun: boolean
+  topPsr: boolean
+  topEarth: boolean
+  onAnalyze: Props['onAnalyze']
+  onBeam: Props['onBeam']
+}) {
   const n = ARTEMIS_REGIONS.indexOf(r.region) + 1
   const note = tt(
     `Artemis III aday bölgesi. LRO'ya göre bölgedeki en aydınlık düz nokta (eğim ${fmt(r.bestSlopeDeg, 1)}°).`,
@@ -71,7 +108,7 @@ function RegionCard({ r, topSun, topPsr, onAnalyze, onBeam }: { r: RegionAnalysi
       <div className="site-head">
         <span className="rank" style={{ background: ARTEMIS_COLOR }}>{n}</span>
         <b>{r.region.name}</b>
-        {r.covered && <b className="mass">{pct(r.bestSun)}</b>}
+        {r.covered && <b className="mass" title={tt('bileşik puan', 'combined score')}>{fmt(r.score * 100)} {tt('puan', 'pts')}</b>}
       </div>
       {!r.covered ? (
         <>
@@ -89,6 +126,10 @@ function RegionCard({ r, topSun, topPsr, onAnalyze, onBeam }: { r: RegionAnalysi
           <div className="site-facts">
             <span className="coords">{r.best && fmtLatLon(r.best.lat, r.best.lon)}</span>
             <span>{tt('Güneş görme (LRO)', 'Sun visibility (LRO)')}: <b>{pct(r.bestSun)}</b>{topSun ? ' ★' : ''} · {tt('eğim', 'slope')} {fmt(r.bestSlopeDeg, 1)}°</span>
+            <span>
+              {tt('Dünya görünürlüğü', 'Earth visibility')}: <b>{pct(r.earthFraction)}</b>{topEarth ? ' ★' : ''}
+              {r.earthOutageH > 0 && ` · ${tt('en uzun kesinti', 'longest outage')} ${fmtHours(r.earthOutageH)}`}
+            </span>
             <span>{tt('15 km içinde kalıcı gölge', 'Permanent shadow within 15 km')}: <b>{fmt(r.psrKm2, 1)} km²</b>{topPsr ? ' ★' : ''}</span>
             <span>
               {Number.isFinite(r.reachablePsrKm) ? (

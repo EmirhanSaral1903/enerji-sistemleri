@@ -4,8 +4,9 @@ import { calibrateHorizon, EARTH_ISTANBUL_KWH, moonSunTrack, PANEL_LABELS, simul
 import { sampleElevation, sampleIllumination, type NasaData } from './data'
 import { PolarMap } from './PolarMap'
 import { computeHorizon, horizonAt, type HorizonProfile } from './horizon'
-import { sunAltAz, type SunPoint } from './ephemeris'
-import { fmt, fmtLatLon, fmtMass, fmtMoney, getLang, pct, tt } from './i18n'
+import { earthAltAz, moonGeometry, sunAltAz, type SunPoint } from './ephemeris'
+import { earthVisibility } from './earth'
+import { fmt, fmtHours, fmtLatLon, fmtMass, fmtMoney, getLang, pct, tt } from './i18n'
 import { COST_STEPS, costNote } from './cost'
 import { MissionTimeline } from './MissionTimeline'
 import type { CompareRow } from './compare'
@@ -75,6 +76,16 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
         ? 'lit'
         : 'below'
   const dustLoss100 = 1 - Math.pow(1 - 0.0028, 100)
+  // Ay: Dünya'nın görünürlüğü (iki yıllık librasyon döngüsü) ve o anki durumu
+  const [earthStart] = useState(() => Math.floor((sunNow?.timeMs ?? Date.now()) / 86400e3) * 86400e3)
+  const earth = useMemo(
+    () => (body.id === 'moon' ? earthVisibility(pick.lat, pick.lon, horizon, earthStart) : null),
+    [body.id, pick.lat, pick.lon, horizon, earthStart],
+  )
+  const geo = sunNow && body.id === 'moon' ? moonGeometry(sunNow.timeMs) : null
+  const earthNow = geo ? earthAltAz(geo, pick.lat, pick.lon) : null
+  const earthNowHorizon = earthNow && horizon ? horizonAt(horizon, (earthNow.az * Math.PI) / 180) * (180 / Math.PI) : 0
+  const dateFmt = new Intl.DateTimeFormat(getLang() === 'en' ? 'en-GB' : 'tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 
   return (
     <aside className="panel">
@@ -129,6 +140,20 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
             {tt('yükseklik', 'elevation')} {fmt(now.el, 2)}° · {tt('azimut', 'azimuth')} {fmt(now.az)}°
             {nowHorizon !== null && ` · ${tt('o yönde arazi ufku', 'terrain horizon there')} ${fmt(nowHorizon, 2)}°`}
           </small>
+          {geo && geo.sunVisible < 1 && (
+            <small>🌘 {geo.sunVisible === 0 ? tt('Ay tutulması: Güneş tamamen Dünya’nın arkasında', 'Lunar eclipse: the Sun is fully behind Earth') : tt('Ay tutulması: Güneş kısmen Dünya’nın arkasında', 'Lunar eclipse: the Sun is partly behind Earth')}</small>
+          )}
+          {earthNow && (
+            <small>
+              🌍{' '}
+              {earthNow.el > earthNowHorizon
+                ? tt('Dünya görünüyor: doğrudan iletişim açık', 'Earth is visible: direct communication possible')
+                : earthNow.el > 0
+                  ? tt('Dünya arazinin arkasında: iletişim kesik', 'Earth is behind terrain: no direct link')
+                  : tt('Dünya ufkun altında: iletişim kesik', 'Earth is below the horizon: no direct link')}{' '}
+              ({fmt(earthNow.el, 1)}°, {tt('azimut', 'azimuth')} {fmt(earthNow.az)}°)
+            </small>
+          )}
         </div>
       )}
 
@@ -309,10 +334,41 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
         </p>
       </section>
 
+      {earth && (
+        <section>
+          <h3>{tt('Dünya ve iletişim', 'Earth and communication')}</h3>
+          <div className="stats">
+            <div className="stat">
+              <span>{pct(earth.fraction)}</span>
+              <small>{tt('Dünya’nın ufkun üstünde olduğu süre', 'time Earth is above the horizon')}</small>
+            </div>
+            <div className="stat">
+              <span>{earth.longestOutage ? fmtHours(earth.longestOutage.hours) : '—'}</span>
+              <small>
+                {earth.longestOutage
+                  ? `${tt('en uzun iletişim kesintisi', 'longest communication outage')} · ${dateFmt.format(new Date(earth.longestOutage.atMs))}`
+                  : tt('kesinti yok', 'no outage')}
+              </small>
+            </div>
+          </div>
+          <p className="muted">
+            {earth.fraction >= 0.999
+              ? tt('Yakın yüzde Dünya gökyüzünden hiç ayrılmaz; doğrudan iletişim her zaman mümkün.', 'On the near side Earth never leaves the sky; direct communication is always possible.')
+              : earth.fraction <= 0.001
+                ? tt('Arka yüzde Dünya hiç görünmez: iletişim için röle uydusu gerekir (Chang’e 4 ve Queqiao gibi).', 'On the far side Earth is never visible: a relay satellite is needed (like Chang’e 4 and Queqiao).')
+                : tt(
+                    `Librasyon yüzünden Dünya gökyüzünde ~±7° sallanır. İki yılda ${earth.outages} kesinti dönemi var; bu sürelerde iniş aracı Dünya ile ancak röle uydusu üzerinden konuşabilir. NASA Artemis iniş yerlerini seçerken bu ölçütü de kullanır.`,
+                    `Libration makes Earth wobble ~±7° in the sky. There are ${earth.outages} outage periods in two years; during them the lander can only talk to Earth through a relay satellite. NASA uses this criterion when choosing Artemis landing sites.`,
+                  )}
+            {horizon && earth.fraction > 0.001 && earth.fraction < 0.999 && tt(' Mavi noktalar ufuk grafiğinde Dünya’nın izidir.', ' Blue dots on the horizon chart trace Earth.')}
+          </p>
+        </section>
+      )}
+
       {horizon && (
         <section>
           <h3>{tt('Ufuk profili', 'Horizon profile')}</h3>
-          <HorizonChart horizon={horizon} lat={pick.lat} now={now} />
+          <HorizonChart horizon={horizon} lat={pick.lat} now={now} earthTrack={earth?.track} earthNow={earthNow} />
           <p className="muted">
             {tt(
               'Gri alan, LOLA yükseklik verisinden hesaplanan arazi siluetidir. Sarı noktalar güneşin üç yıl boyunca gökyüzündeki izidir; arazinin arkasında kalan konumlar soluk gösterilir. Güneş kutupta ufkun hemen üstünde döner, bu yüzden birkaç metrelik kule bile sonucu belirgin şekilde değiştirir.',
@@ -408,7 +464,19 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
 }
 
 
-function HorizonChart({ horizon, lat, now }: { horizon: HorizonProfile; lat: number; now?: { el: number; az: number } | null }) {
+function HorizonChart({
+  horizon,
+  lat,
+  now,
+  earthTrack,
+  earthNow,
+}: {
+  horizon: HorizonProfile
+  lat: number
+  now?: { el: number; az: number } | null
+  earthTrack?: { az: number; el: number }[]
+  earthNow?: { el: number; az: number } | null
+}) {
   const track = useMemo(() => moonSunTrack(lat, 1800), [lat])
   const W = 340
   const H = 150
@@ -421,6 +489,10 @@ function HorizonChart({ horizon, lat, now }: { horizon: HorizonProfile; lat: num
     minA = Math.min(minA, horizon.angles[i])
   }
   for (const p of track) {
+    maxA = Math.max(maxA, p.el)
+    minA = Math.min(minA, p.el)
+  }
+  for (const p of earthTrack ?? []) {
     maxA = Math.max(maxA, p.el)
     minA = Math.min(minA, p.el)
   }
@@ -456,6 +528,10 @@ function HorizonChart({ horizon, lat, now }: { horizon: HorizonProfile; lat: num
         const vis = p.el > hAt(p.az)
         return <circle key={i} cx={x(p.az)} cy={y(p.el)} r={1.1} fill={vis ? '#ffcc4d' : '#7a5a20'} opacity={vis ? 0.9 : 0.35} />
       })}
+      {earthTrack?.map((p, i) => {
+        const vis = p.el > hAt(p.az)
+        return <circle key={`e${i}`} cx={x(p.az)} cy={y(p.el)} r={1.2} fill={vis ? '#5fb4ff' : '#2a4a78'} opacity={vis ? 0.9 : 0.4} />
+      })}
       <path d={path} fill="#3a3f55" fillOpacity={0.92} stroke="#8c93a8" strokeWidth={1} />
       {[[tt('K', 'N'), 0], [tt('D', 'E'), 90], [tt('G', 'S'), 180], [tt('B', 'W'), 270], [tt('K', 'N'), 360]].map(([l, a]) => (
         <text key={`${l}${a}`} x={x(a as number)} y={H - 6} fontSize="9" textAnchor="middle" fill="#8c93a8">{l}</text>
@@ -463,7 +539,7 @@ function HorizonChart({ horizon, lat, now }: { horizon: HorizonProfile; lat: num
       </>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [horizon, track],
+    [horizon, track, earthTrack],
   )
   const nowY = now ? Math.max(minA, Math.min(maxA, now.el)) : 0
 
@@ -475,6 +551,9 @@ function HorizonChart({ horizon, lat, now }: { horizon: HorizonProfile; lat: num
           <circle cx={x(now.az)} cy={y(nowY)} r={5.5} fill={now.el > hAt(now.az) ? '#fff3b0' : 'none'} stroke="#fff3b0" strokeWidth={1.5} />
           {now.el !== nowY && <text x={x(now.az)} y={y(nowY) + (now.el < nowY ? 14 : -8)} fontSize="9" textAnchor="middle" fill="#fff3b0">{now.el < nowY ? '▼' : '▲'}</text>}
         </g>
+      )}
+      {earthNow && earthNow.el >= minA && earthNow.el <= maxA && (
+        <circle cx={x(earthNow.az)} cy={y(earthNow.el)} r={5.5} fill={earthNow.el > hAt(earthNow.az) ? '#5fb4ff' : 'none'} stroke="#5fb4ff" strokeWidth={1.5} />
       )}
     </svg>
   )

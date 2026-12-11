@@ -9,13 +9,15 @@ import { PANEL_LABELS, type SimOptions } from './solar'
 import { colorScale, elevationTexture } from './textures'
 import { ensureMarsTiles, loadNasaData, sampleElevation, type NasaData } from './data'
 import { buildHeatMap } from './heatmap'
-import { angularDistance, DEFAULT_BEAM, lineOfSight, slerp, TECH_DEFAULTS, type BeamConfig, type BeamScenario, type Pt } from './beam'
+import { angularDistance, BEAM_SCENARIOS, DEFAULT_BEAM, lineOfSight, slerp, TECH_DEFAULTS, type BeamConfig, type BeamScenario, type Pt } from './beam'
 import { BeamPanel } from './BeamPanel'
 import { getLang, setLang, tt } from './i18n'
 import { subsolarPoint } from './ephemeris'
 import { TimeBar } from './SunTime'
 import { DEFAULT_COST } from './cost'
-import { routeCoverage, type RouteCoverage } from './route'
+import { routeCoverage, SAMPLE_ROUTES, type RouteCoverage } from './route'
+import { Tour, TourOffer, type TourStep } from './Tour'
+import { startWorker } from './workerClient'
 import { DEFAULT_SITE_QUERY, SITE_COLORS, SitePanel } from './SitePanel'
 import { ARTEMIS_COLOR, ArtemisPanel } from './ArtemisPanel'
 import { ARTEMIS_REGIONS } from './artemis'
@@ -289,10 +291,16 @@ export default function App() {
   }
 
   useEffect(() => {
-    loadNasaData().then(setData, (e) => {
-      console.warn('NASA verisi yüklenemedi, tahmini modele dönülüyor:', e)
-      setDataError(true)
-    })
+    loadNasaData().then(
+      (d) => {
+        setData(d)
+        startWorker(d)
+      },
+      (e) => {
+        console.warn('NASA verisi yüklenemedi, tahmini modele dönülüyor:', e)
+        setDataError(true)
+      },
+    )
   }, [])
 
   const setOpts = (id: BodyId, o: SimOptions) => setOptsState((s) => ({ ...s, [id]: o }))
@@ -397,6 +405,154 @@ export default function App() {
     runScenario('moon', { name: '', note: '', tx, rx })
   }
 
+  // Tanıtım turu
+  const [tourStep, setTourStep] = useState<number | null>(null)
+  const [tourOffer, setTourOffer] = useState(() => {
+    try {
+      return !window.location.search.replace(/^\?lang=\w+$/, '') && !window.localStorage.getItem('tourSeen')
+    } catch {
+      return false
+    }
+  })
+  const markTourSeen = () => {
+    setTourOffer(false)
+    try {
+      window.localStorage.setItem('tourSeen', '1')
+    } catch {
+      /* yok say */
+    }
+  }
+  const closeModes = () => {
+    setBeamMode(false)
+    setSiteMode(false)
+    setArtemisMode(false)
+    setCompareOpen(false)
+    setRouteEdit(false)
+    setPlaying(false)
+  }
+  const scrollPanelTo = (match: RegExp) =>
+    setTimeout(() => {
+      const h = [...document.querySelectorAll('.panel h3')].find((e) => match.test(e.textContent ?? ''))
+      h?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 900)
+  const ridge = BODIES.moon.presets[0]
+  const opportunity = BODIES.mars.presets.find((p) => p.lat === -2.28) ?? BODIES.mars.presets[0]
+  const tourSteps: TourStep[] = [
+    {
+      title: tt('Ay ve Mars', 'The Moon and Mars'),
+      text: tt(
+        'Bu atlas, Ay ve Mars’ta güneş santrali kurmak için en iyi yerleri gerçek NASA verisiyle gösterir. İki gökcismi gerçek oranlarına yakın ölçekte; birine tıklayınca yakınlaşırsın.',
+        'This atlas shows the best places for solar power on the Moon and Mars using real NASA data. Both bodies are close to true scale; click one to zoom in.',
+      ),
+      run: () => {
+        closeModes()
+        setSunMode(false)
+        setFocus(null)
+      },
+    },
+    {
+      title: tt('Ay’ın güney kutbu', 'The lunar south pole'),
+      text: tt(
+        'Connecting ridge, LRO ölçümlerine göre güney kutbunun en aydınlık yeri: zamanın ~%90’ında güneş görür. Panel, LOLA arazisinden hesaplanan gerçek ufku, sıcaklığı, kütleyi ve maliyeti gösterir.',
+        'Connecting ridge is the best-lit spot at the south pole according to LRO: the Sun is up ~90% of the time. The panel shows the real horizon from LOLA terrain, temperature, mass and cost.',
+      ),
+      run: () => {
+        closeModes()
+        setSunMode(false)
+        setFocus('moon')
+        applyPick('moon', { lat: ridge.lat, lon: ridge.lon, name: ridge.name, note: ridge.note }, 10)
+        setOptsState((s) => ({ ...s, moon: { ...s.moon, heightM: 10, panel: 'dikey' } }))
+        setTimeout(() => flyTo('moon', ridge.lat, ridge.lon, 1.25), 300)
+      },
+    },
+    {
+      title: tt('Güneşi oynat', 'Play the Sun'),
+      text: tt(
+        'Güneş zamanı açıkken Ay gerçek tarihteki gibi aydınlanır. Kutupta güneş ufkun hemen üstünde döner; ufuk grafiğindeki sarı nokta arazinin arkasına geçince sırt gölgede kalır. Mavi iz Dünya’dır: arazinin arkasına geçince iletişim kesilir.',
+        'With sun time on, the Moon is lit as on the real date. At the pole the Sun circles just above the horizon; when the yellow dot on the horizon chart slips behind terrain, the ridge is in shadow. The blue track is Earth: behind terrain, the link is lost.',
+      ),
+      run: () => {
+        closeModes()
+        setSunMode(true)
+        setTimeMs(Date.parse('2026-12-11T12:00:00Z'))
+        setSpeedH(24)
+        setPlaying(true)
+        scrollPanelTo(/Ufuk profili|Horizon profile/i)
+      },
+    },
+    {
+      title: tt('Gerçek takvimle görev', 'A mission on the real calendar'),
+      text: tt(
+        'Yıllık ortalamayla boyutlanan sistem, gerçek tarihlerde arka arkaya gelen karanlıklarda yetmeyebilir. Görev takvimi bataryayı saat saat izler; “Kesintisiz en hafif sistemi bul” düzeltmeyi önerir.',
+        'A system sized on annual averages can fall short when dark spells come back to back. The mission timeline tracks the battery hour by hour; “Find the lightest gap-free system” suggests the fix.',
+      ),
+      run: () => {
+        setPlaying(false)
+        scrollPanelTo(/Görev takvimi|Mission timeline/i)
+      },
+    },
+    {
+      title: tt('Gölgeye enerji ışınla', 'Beam power into the shadow'),
+      text: tt(
+        'Shackleton kraterinin tabanı hiç güneş görmez ama su buzu barındırır. Kenardaki kule lazerle gezgine güç gönderir; yeşil rota ışının ulaştığı, kırmızı kör parçalardır. Zamanlı gezinti, kulenin karanlıkta kaldığı saatleri de hesaba katar.',
+        'The floor of Shackleton crater never sees the Sun but holds water ice. A rim tower beams power to a rover by laser; green route parts are reached, red ones are blind. The timed traverse also accounts for hours when the tower is dark.',
+      ),
+      run: () => {
+        closeModes()
+        setSunMode(false)
+        setFocus('moon')
+        setBeamMode(true)
+        setRoute(SAMPLE_ROUTES[0].pts)
+        setExtraTowers([])
+        runScenario('moon', BEAM_SCENARIOS.moon[0])
+        scrollPanelTo(/Gezgin rotası|Rover route/i)
+      },
+    },
+    {
+      title: tt('Artemis III bölgeleri', 'Artemis III regions'),
+      text: tt(
+        'NASA’nın dokuz aday iniş bölgesi; güneş, Dünya ile iletişim ve ışınla ulaşılabilen buza yakınlığa göre puanlanır. Malapert’te Dünya hiç kaybolmaz, Slater Ovası’nda en geniş kalıcı gölge var.',
+        'NASA’s nine candidate landing regions, scored on sunlight, communication with Earth and closeness to beam-reachable ice. Earth never sets at Malapert; Slater Plain has the most permanent shadow.',
+      ),
+      run: () => {
+        closeModes()
+        setFocus('moon')
+        setArtemisMode(true)
+        setTimeout(() => flyTo('moon', -87, 0, 1.6), 300)
+      },
+    },
+    {
+      title: tt('Mars ve toz fırtınası', 'Mars and the dust storm'),
+      text: tt(
+        'Opportunity 15 yıl Meridiani’de çalıştı; Haziran 2018’de küresel toz fırtınası (τ ≈ 10,8) panellerini karartınca sustu. Görev takviminde “2018 küresel toz fırtınasını oynat” kutusunu işaretle ve sistemin dayanıp dayanmadığını gör.',
+        'Opportunity worked at Meridiani for 15 years and fell silent when the June 2018 global dust storm (τ ≈ 10.8) darkened its panels. Tick “Replay the 2018 global dust storm” in the mission timeline to see whether your system survives.',
+      ),
+      run: () => {
+        closeModes()
+        setSunMode(false)
+        setFocus('mars')
+        setTimeout(() => goToPreset('mars', opportunity), 300)
+        scrollPanelTo(/Görev takvimi|Mission timeline/i)
+      },
+    },
+    {
+      title: tt('Karşılaştır ve paylaş', 'Compare and share'),
+      text: tt(
+        'Analiz ettiğin yerleri “Karşılaştırmaya ekle” ile yan yana koy, tabloyu CSV ya da görsel olarak indir. “Paylaş” düğmesi görünümün bağlantısını kopyalar; bağlantıyı açan kişi aynı yeri ve ayarları görür. İyi keşifler!',
+        'Put the sites you analyse side by side with “Add to comparison” and download the table as CSV or an image. “Share” copies a link to the current view; whoever opens it sees the same place and settings. Happy exploring!',
+      ),
+      run: () => {
+        closeModes()
+        setCompareOpen(true)
+      },
+    },
+  ]
+  const startTour = () => {
+    markTourSeen()
+    tourSteps[0].run()
+    setTourStep(0)
+  }
+
   /** Bulunan yerden hedefe ışınlama senaryosu kur */
   const beamSite = (r: SiteResult) => {
     if (!siteQuery.target) return
@@ -455,7 +611,7 @@ export default function App() {
   const pick = focus ? picks[focus] : null
 
   return (
-    <div className="app">
+    <div className={tourStep !== null ? 'app touring' : 'app'}>
       <Canvas camera={{ position: homeView().slice(0, 3) as [number, number, number], fov: 45, near: 0.0005, far: 500 }} gl={{ logarithmicDepthBuffer: true }} dpr={[1, 2]} onCreated={(s) => { if (import.meta.env.DEV) (window as unknown as { __r3f: unknown }).__r3f = s }}>
         <color attach="background" args={['#03040a']} />
         <ambientLight intensity={sunPoint ? 0.07 : 0.22} />
@@ -521,6 +677,9 @@ export default function App() {
             <div className="subtitle">{tt('Güneş enerjisi santrali nereye kurulmalı?', 'Where should a solar power plant go?')}</div>
           </div>
         </div>
+        <button className="tour-btn" onClick={startTour} title={tt('Tanıtım turu', 'Guided tour')}>
+          ❓ {tt('Tur', 'Tour')}
+        </button>
         <button
           className="lang"
           title={tt('Switch to English', 'Türkçeye geç')}
@@ -729,6 +888,9 @@ export default function App() {
           costPerKg={costPerKg.moon}
         />
       )}
+
+      {tourStep !== null && <Tour steps={tourSteps} index={tourStep} setIndex={setTourStep} />}
+      {tourStep === null && tourOffer && <TourOffer onStart={startTour} onDismiss={markTourSeen} />}
 
       {focus && compareOpen && (
         <ComparePanel

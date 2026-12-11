@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { NasaData } from './data'
-import type { Pt } from './beam'
+import { DEFAULT_BEAM, type Pt } from './beam'
+import { call, hasWorker } from './workerClient'
 import { PolarMap, type MapMarker } from './PolarMap'
 import { runSiteSearch, SITE_TARGETS, type SearchProgress, type SiteQuery, type SiteResult } from './siteFinder'
 import { fmt, fmtHours, fmtLatLon, fmtMass, fmtMoney, pct, tt } from './i18n'
@@ -49,10 +50,26 @@ export function SitePanel({ data, query: q, setQuery, results, setResults, onSho
   const run = () => {
     cancel.current?.()
     setResults([])
-    cancel.current = runSiteSearch(data, q, (p) => {
+    const show = (p: SearchProgress) => {
       setProgress(p)
       setResults(p.results.slice(0, 5))
-    })
+    }
+    if (!hasWorker()) {
+      cancel.current = runSiteSearch(data, q, show)
+      return
+    }
+    // Arka plan işçisinde: arayüz arama boyunca akıcı kalır
+    let live = true
+    cancel.current = () => {
+      live = false
+    }
+    show({ done: 0, total: q.candidates ?? 30, results: [], finished: false })
+    call<SearchProgress>('siteSearch', { q, cfg: DEFAULT_BEAM }, (p) => live && show(p as SearchProgress)).then(
+      (p) => live && show(p),
+      () => {
+        if (live) cancel.current = runSiteSearch(data, q, show)
+      },
+    )
   }
   const running = progress !== null && !progress.finished
   const targets = SITE_TARGETS[q.pole]

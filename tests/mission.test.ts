@@ -5,6 +5,7 @@ import { simulateMission, type MissionInput } from '../src/mission'
 import { SAMPLE_ROUTES } from '../src/route'
 import { simulate, sizeSystem } from '../src/solar'
 import { simulateTraverse } from '../src/traverse'
+import { earthVisibility } from '../src/earth'
 import { loadTestData } from './loadData'
 
 const d = loadTestData()
@@ -91,5 +92,42 @@ describe('zamanlı gezinti', () => {
     const r = simulateTraverse({ ...common, startMs: Date.parse('2026-12-11T12:00:00Z'), batteryKWh: 2, speedKmh: 0.1 })
     expect(r.outcome).toBe('stranded')
     expect(r.strandedAt).not.toBeNull()
+  })
+})
+
+describe('Dünya görünürlüğü', () => {
+  test('yakın yüzün ortasında Dünya hep görünür, arka yüzde hiç görünmez', () => {
+    expect(earthVisibility(0, 0, null, START, 60).fraction).toBe(1)
+    expect(earthVisibility(0, 180, null, START, 60).fraction).toBe(0)
+  })
+  test('güney kutbu: Dünya ufkun etrafında gidip gelir; Shackleton kenarında kesinti olur', () => {
+    const p = BEAM_SCENARIOS.moon[0].tx
+    const h = computeHorizon(d, p.lat, p.lon, 10)
+    const r = earthVisibility(p.lat, p.lon, h, START, 365)
+    expect(r.fraction).toBeGreaterThan(0.2)
+    expect(r.fraction).toBeLessThan(1)
+    expect(r.outages).toBeGreaterThan(5)
+    // Librasyonun yükseklik salınımı ±7° civarı
+    const els = r.track.map((t) => t.el)
+    expect(Math.max(...els) - Math.min(...els)).toBeGreaterThan(9)
+  })
+})
+
+describe('2018 toz fırtınası', () => {
+  test("Opportunity'nin yerinde doruk günü üretim fırtına öncesinin %2–10'u (gerçekte 22/645 ≈ %3,4)", () => {
+    const m = base({ body: 'mars', lat: -2.28, lon: -5.47, elevationM: -1400, panel: 'yatay', startMs: Date.parse('2018-05-01T00:00:00Z'), days: 180, stepH: 0.5, storm2018: true, loadKW: 0, panelAreaM2: 1 })
+    const r = simulateMission(m)
+    const mean = (fromIso: string, days: number) => {
+      const i0 = (Date.parse(fromIso) - m.startMs) / 1800e3
+      let s = 0
+      for (let i = i0; i < i0 + days * 48; i++) s += r.genKW[i]
+      return s / (days * 48)
+    }
+    const ratio = mean('2018-06-09T00:00:00Z', 3) / mean('2018-05-08T00:00:00Z', 15)
+    expect(r.tauMax).toBeGreaterThan(9)
+    expect(ratio).toBeGreaterThan(0.02)
+    expect(ratio).toBeLessThan(0.1)
+    const calm = simulateMission({ ...m, storm2018: false })
+    expect(calm.tauMax).toBeLessThan(2)
   })
 })

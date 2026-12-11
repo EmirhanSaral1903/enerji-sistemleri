@@ -19,6 +19,7 @@ import { computeViewshed } from './horizon'
 import { SAMPLE_ROUTES, suggestTower, type RouteCoverage, type TowerSuggestion } from './route'
 import { fmt, fmtLatLon, pct, tt } from './i18n'
 import { TraverseBlock } from './TraverseBlock'
+import { run } from './workerClient'
 
 interface Props {
   body: BodyDef
@@ -410,10 +411,10 @@ function RouteSection({ data, tx, cfg, route = [], setRoute, extraTowers = [], s
 
   const runSuggest = () => {
     setBusy(true)
-    setTimeout(() => {
-      setSuggestion(suggestTower(data, towers, route, cfg) ?? 'none')
+    run('suggestTower', { towers, route, cfg }, () => suggestTower(data, towers, route, cfg)).then((s) => {
+      setSuggestion(s ?? 'none')
       setBusy(false)
-    }, 20)
+    })
   }
 
   return (

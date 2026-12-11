@@ -63,6 +63,7 @@ export const BODIES: Record<BodyId, BodyDef> = {
       ),
     presets: [
       { name: tt('Jezero krateri (Perseverance)', 'Jezero crater (Perseverance)'), lat: 18.44, lon: 77.45, heightM: -2600, note: tt('Antik bir göl yatağı, Perseverance gezgininin bölgesi.', 'An ancient lake bed, home of the Perseverance rover.') },
+      { name: tt('Meridiani Planum (Opportunity)', 'Meridiani Planum (Opportunity)'), lat: -2.28, lon: -5.47, heightM: -1400, note: tt('Opportunity 15 yıl burada çalıştı; Haziran 2018 küresel toz fırtınası panellerini karartınca sustu. Görev takviminde "2018 toz fırtınası"nı oynat.', 'Opportunity worked here for 15 years and fell silent when the June 2018 global dust storm darkened its panels. Replay the "2018 dust storm" in the mission timeline.') },
       { name: tt('Gale krateri (Curiosity)', 'Gale crater (Curiosity)'), lat: -5.4, lon: 137.8, heightM: -4500, note: tt('Ekvatora yakın ve alçak bir bölge.', 'A low-lying region near the equator.') },
       { name: tt('Olympus Mons zirvesi', 'Olympus Mons summit'), lat: 17.34, lon: -133.03, heightM: 21170, note: tt('Toz kolonu çok ince. Güneş açısından en iyi yerlerden biri.', 'Very little dust overhead. One of the best places for sunlight.') },
       { name: 'Hellas Planitia', lat: -42.4, lon: 70.5, heightM: -7000, note: tt('Mars\'ın en derin havzası. Kalın atmosfer, toz fırtınalarının çıkış bölgesi.', 'The deepest basin on Mars. Thick atmosphere and a source region of dust storms.') },

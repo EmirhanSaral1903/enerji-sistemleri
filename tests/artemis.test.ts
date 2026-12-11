@@ -21,5 +21,8 @@ describe('Artemis III bölgeleri', () => {
     const slater = all.find((a) => a.region.id === 'slater')!
     expect(slater.psrKm2).toBeGreaterThan(20)
     expect(slater.reachablePsrKm).toBeLessThan(15)
+    // Malapert Masifi Dünya'ya bakan bir zirve: Dünya hiç kaybolmaz
+    expect(all.find((a) => a.region.id === 'malapert')!.earthFraction).toBeGreaterThan(0.98)
+    for (const a of covered) expect(a.score).toBeGreaterThan(0)
   }, 60000)
 })

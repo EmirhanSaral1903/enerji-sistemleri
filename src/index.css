@@ -194,3 +194,29 @@ table.compare th { min-width: 130px; white-space: normal; font-weight: 600; }
 table.compare th .sub { font-weight: 400; color: #8c93a8; font-size: 11px; margin-top: 2px; }
 table.compare td:first-child { color: #9aa3bf; white-space: normal; min-width: 110px; position: sticky; left: 0; background: #0f1222; }
 table.compare td.best { color: #7ff0b0; font-weight: 700; }
+
+/* Tanıtım turu */
+.tour-btn { order: 3; margin-left: auto; background: rgba(20,24,38,.85); color: #e6e9f2; border: 1px solid #2a3150; border-radius: 8px; padding: 8px 12px; cursor: pointer; font-weight: 600; }
+.tour-btn:hover { border-color: #4a5690; }
+.tour-btn ~ .lang { margin-left: 0; }
+.tour { position: absolute; left: 20px; top: 124px; width: 380px; max-width: calc(100vw - 40px); z-index: 20;
+  background: rgba(16, 19, 34, .96); border: 1px solid #8a63ff; border-radius: 14px; padding: 14px 16px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.5); backdrop-filter: blur(8px); }
+.tour p { margin: 8px 0 10px; font-size: 13.5px; line-height: 1.5; color: #d8deea; }
+.tour-head { display: flex; align-items: center; gap: 10px; }
+.tour-head b { font-size: 15px; }
+.tour-head .close { position: static; margin-left: auto; }
+.tour-count { font-size: 11px; color: #c9b6ff; background: #2a2150; border-radius: 10px; padding: 2px 8px; }
+.tour-dots { display: flex; gap: 6px; margin-bottom: 10px; }
+.tour-dots button { width: 8px; height: 8px; border-radius: 50%; border: none; padding: 0; background: #3a3f5c; cursor: pointer; }
+.tour-dots button.on { background: #8a63ff; }
+.tour-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.tour-actions button { background: #1d2238; color: #e6e9f2; border: 1px solid #2a3150; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+.tour-actions button:disabled { opacity: .4; cursor: default; }
+.tour-actions button.next { background: #8a63ff; border-color: #8a63ff; font-weight: 600; }
+@media (max-width: 760px) {
+  .tour { left: 10px; right: 10px; width: auto; max-width: none; top: 104px; padding: 10px 12px; }
+  .app.touring .timebar, .app.touring .hint { display: none; }
+  .tour p { font-size: 12.5px; margin: 6px 0 8px; }
+  .tour-btn { padding: 6px 9px; font-size: 13px; }
+}

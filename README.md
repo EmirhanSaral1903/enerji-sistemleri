@@ -57,14 +57,26 @@ kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Aray�
 - **Artemis III aday bölgeleri:** NASA'nın Ekim 2024'te açıkladığı dokuz bölge haritada ve 3D Ay'da gösterilir. Her biri
   için LRO verisiyle en aydınlık düz nokta (eğim ≤ 10°), 15 km içindeki kalıcı gölge alanı ve 50 m kuleden ışınla
   ulaşılabilen en yakın gölge hesaplanır; tek tıkla analiz ya da ışınlama senaryosu açılır. Noktalar resmi değil, açık
-  kaynaklı bir sayısallaştırmadan alınan yaklaşık temsilî noktalardır.
+  kaynaklı bir sayısallaştırmadan alınan yaklaşık temsilî noktalardır. Bölgeler bileşik puana göre sıralanır:
+  %40 güneş oranı, %30 Dünya'nın görünme oranı (10 m direkle, 2027'den itibaren 2 yıl), %30 ışınla ulaşılabilen
+  gölgeye yakınlık (15 km'de sıfır).
+- **Dünya görünürlüğü ve iletişim:** Ay'da seçilen noktadan Dünya'nın arazi ufkunun üstünde kaldığı zaman oranı, en uzun
+  iletişim kesintisi ve tarihi gösterilir. Librasyon sayesinde kutuplarda Dünya ufukta salınır; ufuk grafiğinde
+  Dünya'nın izi mavi noktalarla çizilir. Görev takvimi ve zamanlı gezinti Ay tutulmalarını (Dünya gölgesi) içerir.
+- **2018 Mars toz fırtınası:** Opportunity'nin iniş yeri (Meridiani Planum) hazır konum olarak eklendi; görev
+  takviminde 2018 küresel fırtınası Opportunity'nin ölçtüğü τ değerleriyle (zirvede 10,8) oynatılır ve üretimin
+  fırtına öncesine göre ne kadar düştüğü gösterilir (model %5,7; gerçek 645 → 22 Wh/sol, %3,4).
+- **Rehberli tur:** ilk ziyarette önerilen, üst çubuktaki ❓ Tur düğmesiyle her zaman açılabilen 8 adımlık tanıtım
+  (sırt noktası, canlı güneş, görev takvimi, ışınlama, Artemis, Mars fırtınası, karşılaştırma).
+- **Arka planda hesaplama:** en iyi yeri bulma, kule önerisi, Artemis analizi, zamanlı gezinti ve görev düzeltme
+  önerisi bir Web Worker'da çalışır; arayüz donmaz (en iyi yeri bulmada en uzun ana iş parçacığı görevi ~50 ms).
 - **Yan yana karşılaştırma:** analiz panelinden en fazla 6 yer (Ay ve Mars karışık) eklenir; güneş oranı, en uzun
   karanlık, panel alanı, depolama, kütle ve taşıma maliyeti tek tabloda, en iyi değerler işaretli. Tablo CSV ya da
   paylaşılabilir PNG olarak indirilir; liste tarayıcıda saklanır.
 - **Canlı güneş ve zaman çubuğu:** gerçek tarih için güneşin altındaki nokta hesaplanır ve gezegen o anki gibi
   aydınlatılır. Oynat / hızlandır (1 saat – 1 hafta / saniye), tarih seç, "şimdi"ye dön. Seçili noktada güneşin yüksekliği
   ve yönü, Ay kutuplarında ise o an arazi ufkunun arkasında kalıp kalmadığı gösterilir (ufuk grafiğinde nokta olarak).
-  Ay için Meeus ortalama yörünge elemanları, Mars için NASA Mars24 algoritması (Ls, yerel ortalama ve gerçek güneş saati)
+  Ay için Meeus (bölüm 47 Ay konumu, bölüm 53 optik librasyon; ~0,1°), Mars için NASA Mars24 algoritması (Ls, yerel ortalama ve gerçek güneş saati)
   kullanılır.
 - **Fırlatma maliyeti:** görev tasarımında güneş sistemi, fisyon reaktörü ve Li-ion seçeneğinin yüzeye taşıma
   maliyeti. Varsayılan Ay için ~1,2 M$/kg (NASA CLPS, IM-1), Mars için ~2,6 M$/kg (Mars 2020); kaydırıcı yeniden
@@ -99,6 +111,10 @@ mahsur kalma senaryoları denenir.
 
 Güneş konumu gerçek olaylarla test edilir: Curiosity (2012-08-06) ve Perseverance (2021-02-18) iniş anlarında Ls ve
 yerel saat görev kayıtlarıyla, Ay'da 2024-04-23 dolunayı ve 2024-04-08 güneş tutulması anındaki evre ve güneş altı nokta.
+Ay librasyonu Meeus örnek 53.a ile (Dünya altı nokta 0,1° içinde), tutulmalar gerçek tarihlerle test edilir:
+2025-03-14, 2025-09-07 ve 2026-03-03 tam Ay tutulmalarında güneş görünmez, 2023-10-28 parçalı tutulmada kısmen görünür.
+Dünya görünürlüğü yakın yüzde 1, uzak yüzde 0, Shackleton kenarında arada çıkar. 2018 fırtınasında zirve üretimi
+fırtına öncesinin %2–10'u aralığında kalmalıdır.
 
 ## Çalıştırma
 
@@ -136,6 +152,7 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | Ay kutup güneş görünürlüğü | [LRO LOLA AVGVISIB_85S/85N_060M](https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/extras/illumination/img/) (Mazarico vd. 2011) |
 | Mars yükseklik (4 ve 16 piksel/derece) | [MGS MOLA MEGDR](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html) |
 | Mars renk haritası | [Viking MDIM2.1 renkli mozaik](https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m) (NASA/JPL/USGS) |
+| 2018 toz fırtınası | [NASA JPL](https://www.jpl.nasa.gov/news/opportunity-hunkers-down-during-dust-storm/), [Timeline of Opportunity](https://en.wikipedia.org/wiki/Timeline_of_Opportunity) (τ 10,8; 645 → 22 Wh/sol) |
 | Artemis III aday bölgeleri | [NASA, 28 Ekim 2024](https://www.nasa.gov/news-release/nasa-provides-update-on-artemis-iii-moon-landing-regions/) duyurusu; yaklaşık noktalar [lunar-lookout](https://github.com/manitkalr1/lunar-lookout) / Team AFUQ sayısallaştırması (MIT) |
 
 ## Proje yapısı
@@ -153,6 +170,10 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | `src/traverse.ts` | Zamanlı gezinti: kule güneşi, gezgin bataryası, şarj / bekleme |
 | `src/artemis.ts` | Artemis III aday bölgeleri ve bölge analizi |
 | `src/compare.ts` | Karşılaştırma tablosu, CSV ve PNG dışa aktarma |
+| `src/earth.ts` | Ay'dan Dünya görünürlüğü ve iletişim kesintileri |
+| `src/dust2018.ts` | 2018 küresel toz fırtınası (Opportunity τ ölçümleri) |
+| `src/Tour.tsx` | Rehberli tur |
+| `src/worker.ts`, `src/workerClient.ts` | Ağır hesaplar için Web Worker ve yedekli çağrı |
 | `src/data.ts` | NASA verisini yükleme, yükseklik ve aydınlanma örnekleme |
 | `src/heatmap.ts` | Isı haritası |
 | `src/i18n.ts` | Türkçe / İngilizce metinler ve sayı biçimleri |
@@ -172,10 +193,10 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 - Işınlama modunda görüş hattı Ay kutuplarında 240 m, Mars'ta 3,7 km, Ay'ın geri kalanında ~7,6 km pikselli
   haritayla hesaplanır; Mars'ta ve Ay'ın kutup dışında birkaç km'lik tepe ve krater kenarları görünmez. Çok uzun
   Mars yollarında (40'tan fazla parça) küresel 15 km harita kullanılır. Kapsama haritası yalnızca Ay kutuplarında çalışır.
-- Ay efemerisi ortalama yörünge elemanlarıyla hesaplanır; libration ve küçük dönemsel terimler yok sayıldığı için
-  güneş altı nokta birkaç derece sapabilir. Mars24 algoritması dakikalar düzeyinde doğrudur. Canlı güneş görseldir;
+- Ay efemerisi Meeus'un ana terimleriyle hesaplanır; güneş ve Dünya altı nokta ~0,1° doğrudur. Tutulmada Dünya
+  gölgesi atmosfer için %2 büyütülmüş basit bir disk örtüşmesidir. Mars24 algoritması dakikalar düzeyinde doğrudur. Canlı güneş görseldir;
   yıllık enerji hesapları zamandan bağımsız istatistik simülasyonla yapılır.
-- Görev takvimi ve zamanlı gezintide Ay tutulmaları (Dünya gölgesi) yoktur; sıcaklık etkisi yıllık ortalama bir
+- Görev takviminde sıcaklık etkisi yıllık ortalama bir
   çarpanla uygulanır. Gezgin her zaman sabit hızla sürer; eğim ve arazi zorluğu hesaba katılmaz.
 - Artemis bölgelerinden Cabeus B yakınındaki zirve ve Nobile Kenarı 2, 240 m'lik kutup haritasının dışında kaldığı için
   yalnızca küresel modelle incelenebilir; Mons Mouton Platosu haritanın köşesinde olduğundan oradaki görüş hattı

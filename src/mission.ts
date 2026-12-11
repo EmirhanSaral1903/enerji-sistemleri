@@ -1,7 +1,8 @@
 import type { BodyId } from './bodies'
-import { subsolarPoint, sunAltAz } from './ephemeris'
+import { marsSubsolar, moonGeometry, sunAltAz } from './ephemeris'
 import { horizonAt, type HorizonProfile } from './horizon'
 import { marsDustTau, type PanelType } from './solar'
+import { storm2018Tau } from './dust2018'
 
 /*
  * Gerçek takvimle görev simülasyonu.
@@ -30,6 +31,8 @@ export interface MissionInput {
   elevationM?: number
   dust?: 'iklim' | 'sabit'
   tau?: number
+  /** 2018 küresel toz fırtınasını (MY34) iklimin üstüne ekle */
+  storm2018?: boolean
   loadKW: number
   panelAreaM2: number
   /** Nominal depolama (kWh), bunun dod kadarı kullanılabilir */
@@ -57,6 +60,10 @@ export interface MissionResult {
   darkSpells: number
   sunFraction: number
   meanGenKW: number
+  /** Ay tutulması yüzünden karanlıkta geçen saat */
+  eclipseH: number
+  /** Mars: o noktadaki en yüksek toz optik derinliği */
+  tauMax: number
 }
 
 const DEG = Math.PI / 180
@@ -86,6 +93,8 @@ export function simulateMission(m: MissionInput): MissionResult {
   let dark = 0
   let darkStart = 0
   let darkSpells = 0
+  let eclipseH = 0
+  let tauMax = 0
   let firstDark: MissionResult['firstDark'] = null
   let longestDark: MissionResult['longestDark'] = null
   const altScale = Math.exp(-(m.elevationM ?? 0) / 11100)
@@ -101,7 +110,13 @@ export function simulateMission(m: MissionInput): MissionResult {
 
   for (let i = 0; i < n; i++) {
     const t = m.startMs + i * stepH * 3600e3
-    const sun = subsolarPoint(m.body, t)
+    let sun
+    let eclipse = 1
+    if (m.body === 'moon') {
+      const g = moonGeometry(t)
+      sun = g.sun
+      eclipse = g.sunVisible
+    } else sun = marsSubsolar(t)
     const { el, az } = sunAltAz(sun, m.lat, m.lon)
     let vis: number
     if (m.horizon) vis = Math.max(0, Math.min(1, (el - horizonAt(m.horizon, az * DEG) / DEG) / SUN_DIAM + 0.5))
@@ -118,10 +133,15 @@ export function simulateMission(m: MissionInput): MissionResult {
         const r = (1.5237 * (1 - 0.0934 ** 2)) / (1 + 0.0934 * Math.cos(ls - 251 * DEG))
         flux = SOLAR_CONST / (r * r)
         if (el > 0) {
-          const tau =
+          let tau =
             m.dust === 'sabit'
               ? (m.tau ?? 0.5) * altScale * (1 + 0.6 * Math.max(0, Math.sin(ls - Math.PI)))
               : marsDustTau(m.lat, ls) * altScale
+          if (m.storm2018) {
+            const st = storm2018Tau(t)
+            if (st !== null) tau = Math.max(tau, st * altScale)
+          }
+          if (tau > tauMax) tauMax = tau
           const att = Math.exp(-tau * airmass(el))
           direct = flux * att
           diffuseH = flux * sinE * (1 - att) * 0.6 * Math.exp(-0.25 * tau)
@@ -131,6 +151,10 @@ export function simulateMission(m: MissionInput): MissionResult {
       else if (m.panel === 'dikey') incident = direct * Math.cos(el * DEG) + diffuseH * 0.5
       else incident = direct + diffuseH * 0.8
       incident *= vis
+      if (eclipse < 1) {
+        if (incident > 1) eclipseH += stepH * (1 - eclipse)
+        incident *= eclipse
+      }
     }
 
     const gen = (incident * m.efficiency * m.thermalFactor * m.panelAreaM2) / 1000
@@ -183,5 +207,24 @@ export function simulateMission(m: MissionInput): MissionResult {
     darkSpells,
     sunFraction: lit / n,
     meanGenKW: genSum / n,
+    eclipseH,
+    tauMax,
   }
+}
+
+/** Kesintisiz çalışan en hafif panel + batarya bileşimi (panel 2,5 kg/m², yakıt hücresi 600 Wh/kg) */
+export function findLightestSystem(
+  base: MissionInput,
+  panelScales: number[],
+  storageScales: number[],
+): { p: number; b: number; massKg: number } | null {
+  let best: { p: number; b: number; massKg: number } | null = null
+  for (const ps of panelScales)
+    for (const bs of storageScales) {
+      const mass = base.panelAreaM2 * ps * 2.5 + (base.storageKWh * bs * 1000) / 600
+      if (best && mass >= best.massKg) continue
+      const r = simulateMission({ ...base, panelAreaM2: base.panelAreaM2 * ps, storageKWh: base.storageKWh * bs })
+      if (r.unmetH === 0) best = { p: ps, b: bs, massKg: mass }
+    }
+  return best
 }

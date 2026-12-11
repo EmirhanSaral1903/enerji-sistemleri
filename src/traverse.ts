@@ -1,7 +1,7 @@
 import { angularDistance, beamBudget, type BeamConfig, type Pt } from './beam'
 import { BODIES } from './bodies'
 import type { NasaData } from './data'
-import { subsolarPoint, sunAltAz } from './ephemeris'
+import { moonGeometry, sunAltAz } from './ephemeris'
 import { computeHorizon, horizonAt } from './horizon'
 import { sampleRoute, visibleFrom } from './route'
 
@@ -115,11 +115,12 @@ export function simulateTraverse(inp: TraverseInput): TraverseResult {
   for (; steps < maxSteps; steps++) {
     const t = inp.startMs + steps * stepH * 3600e3
     // Kuleler bu an güneş görüyor mu
-    const sun = subsolarPoint('moon', t)
+    const g = moonGeometry(t)
+    const sun = g.sun
     const lit = inp.towers.map((tw, k) => {
       const { el, az } = sunAltAz(sun, tw.lat, tw.lon)
       const h = horizons[k]
-      const ok = h ? el > horizonAt(h, az * DEG) / DEG : el > 0
+      const ok = g.sunVisible > 0.5 && (h ? el > horizonAt(h, az * DEG) / DEG : el > 0)
       if (ok) towerLitCount[k]++
       return ok || inp.towerStorage
     })

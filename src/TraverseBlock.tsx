@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { BeamConfig, Pt } from './beam'
 import type { NasaData } from './data'
 import { fmt, fmtHours as fmtH, fmtLatLon, getLang, pct, tt } from './i18n'
 import { TimeChart } from './TimeChart'
-import { simulateTraverse } from './traverse'
+import { simulateTraverse, type TraverseResult } from './traverse'
+import { run } from './workerClient'
 
 interface Props {
   data: NasaData
@@ -29,24 +30,23 @@ export function TraverseBlock({ data, towers, route, cfg, sunTimeMs, onJumpTime 
   const [driveW, setDriveW] = useState(450)
   const [storage, setStorage] = useState(false)
 
-  const r = useMemo(
-    () =>
-      simulateTraverse({
-        data,
-        towers,
-        route,
-        cfg,
-        startMs,
-        speedKmh: speed,
-        driveW,
-        idleW: Math.round(driveW / 3),
-        batteryKWh: battery,
-        towerStorage: storage,
-      }),
-    [data, towers, route, cfg, startMs, speed, driveW, battery, storage],
-  )
+  const [r, setR] = useState<TraverseResult | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let live = true
+    setBusy(true)
+    const args = { towers, route, cfg, startMs, speedKmh: speed, driveW, idleW: Math.round(driveW / 3), batteryKWh: battery, towerStorage: storage }
+    run('traverse', args, () => simulateTraverse({ ...args, data })).then((res) => {
+      if (!live) return
+      setR(res)
+      setBusy(false)
+    })
+    return () => {
+      live = false
+    }
+  }, [data, towers, route, cfg, startMs, speed, driveW, battery, storage])
   const dateFmt = new Intl.DateTimeFormat(getLang() === 'en' ? 'en-GB' : 'tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
-  const endMs = r.startMs + r.hours * 3600e3
+  const endMs = r ? r.startMs + r.hours * 3600e3 : 0
 
   return (
     <div className="traverse">
@@ -99,6 +99,10 @@ export function TraverseBlock({ data, towers, route, cfg, sunTimeMs, onJumpTime 
         {tt('Kulede gece deposu var (karanlıkta da yayın yapar)', 'Towers have night storage (keep beaming in the dark)')}
       </label>
 
+      {!r ? (
+        <p className="muted">{tt('Hesaplanıyor…', 'Computing…')}</p>
+      ) : (
+      <div style={{ opacity: busy ? 0.5 : 1, transition: 'opacity .2s' }}>
       <div className={r.outcome === 'arrived' && r.unmetH === 0 ? 'los ok' : 'los bad'}>
         {r.outcome === 'arrived'
           ? tt(
@@ -145,6 +149,8 @@ export function TraverseBlock({ data, towers, route, cfg, sunTimeMs, onJumpTime 
         {r.towerSun.map((s, i) => `K${i + 1} ${pct(s)}`).join(' · ')}. {tt('Alınan toplam enerji', 'Total energy received')}: <b>{fmt(r.receivedKWh, 1)} kWh</b>.{' '}
         {tt('Bekleme gücü sürüş gücünün üçte biri kabul edilir.', 'Idle power is taken as a third of driving power.')}
       </p>
+      </div>
+      )}
     </div>
   )
 }

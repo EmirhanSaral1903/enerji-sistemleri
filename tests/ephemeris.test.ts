@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { marsLocalMeanTime, marsLocalSolarTime, marsSubsolar, moonSubsolar, sunAltAz } from '../src/ephemeris'
+import { marsLocalMeanTime, marsLocalSolarTime, marsSubsolar, moonGeometry, moonSubsolar, sunAltAz } from '../src/ephemeris'
 
 const at = (iso: string) => Date.parse(iso)
 const lonDiff = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180)
@@ -61,5 +61,39 @@ describe('yükseklik/azimut', () => {
     const { az } = sunAltAz(s, 0, -30) // güneş bu noktanın doğusunda
     expect(az).toBeGreaterThan(45)
     expect(az).toBeLessThan(135)
+  })
+})
+
+describe('Ay librasyonu ve tutulmalar (Meeus)', () => {
+  test('Meeus örnek 53.a, 1992-04-12 0h TD: Dünya altı nokta l ≈ −1,21°, b ≈ +4,19°; Güneş altı nokta l₀ ≈ 67,9°, b₀ ≈ 1,46°', () => {
+    const g = moonGeometry(Date.UTC(1992, 3, 12) - 69 * 1000)
+    // Meeus'un toplam (optik + fiziksel) değerleri; fiziksel kısım ~0,03°
+    expect(g.earth.lon).toBeCloseTo(-1.23, 0)
+    expect(Math.abs(g.earth.lon + 1.23)).toBeLessThan(0.1)
+    expect(Math.abs(g.earth.lat - 4.2)).toBeLessThan(0.1)
+    expect(Math.abs(g.sun.lon - 67.89)).toBeLessThan(0.2)
+    expect(Math.abs(g.sun.lat - 1.46)).toBeLessThan(0.1)
+  })
+  test('librasyon sınırları: enlem ±6,9°, boylam ±8,2° içinde', () => {
+    let maxLat = 0
+    let maxLon = 0
+    for (let h = 0; h < 24 * 400; h += 6) {
+      const g = moonGeometry(at('2026-01-01T00:00:00Z') + h * 3600e3)
+      maxLat = Math.max(maxLat, Math.abs(g.earth.lat))
+      maxLon = Math.max(maxLon, Math.abs(g.earth.lon))
+    }
+    expect(maxLat).toBeGreaterThan(6)
+    expect(maxLat).toBeLessThan(6.9)
+    expect(maxLon).toBeGreaterThan(7)
+    expect(maxLon).toBeLessThan(8.2)
+  })
+  test('tam Ay tutulmalarında güneş Ay’dan görünmez, sıradan dolunayda görünür', () => {
+    for (const iso of ['2025-03-14T06:58:00Z', '2025-09-07T18:12:00Z', '2026-03-03T11:33:00Z'])
+      expect(moonGeometry(at(iso)).sunVisible).toBe(0)
+    expect(moonGeometry(at('2024-04-23T23:49:00Z')).sunVisible).toBe(1)
+    // 2023-10-28 kısmi tutulma (umbra büyüklüğü 0,12): Ay merkezi gölgenin kenarında, güneş kısmen görünür
+    const p = moonGeometry(at('2023-10-28T20:14:00Z')).sunVisible
+    expect(p).toBeGreaterThan(0)
+    expect(p).toBeLessThan(1)
   })
 })
