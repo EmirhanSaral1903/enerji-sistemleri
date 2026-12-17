@@ -302,3 +302,7 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
   küresel yükseklik haritasıyla hesaplanır.
 - Rota ve çoklu kule yalnızca Ay kutuplarında çalışır; kule menzili 40 km ile sınırlıdır. Maliyet yalnızca taşımayı
   kapsar, donanım üretimi ve operasyon dahil değildir.
+
+## Lisans
+
+Kod [MIT](LICENSE) lisansıyla dağıtılır. Üçüncü taraf veri, görsel ve kütüphaneler kendi lisanslarına tabidir.
