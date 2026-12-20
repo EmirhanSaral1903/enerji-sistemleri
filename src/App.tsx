@@ -726,10 +726,16 @@ export default function App() {
 
       <header className="topbar">
         <div className="brand">
-          <span className="logo">☀</span>
+          <svg className="logo" viewBox="0 0 40 40" aria-hidden="true">
+            <circle cx="16" cy="22" r="12" fill="#c9ccd6" />
+            <circle cx="12" cy="19" r="2.4" fill="#9a9eab" />
+            <circle cx="19" cy="27" r="3.2" fill="#9a9eab" />
+            <circle cx="31" cy="10" r="6" fill="#c1440e" />
+            <path d="M2 34 L38 4" stroke="#ffcc4d" strokeWidth="1.2" strokeDasharray="2 2.5" opacity=".8" />
+          </svg>
           <div>
             <div className="title">{tt('Ay & Mars Enerji Atlası', 'Moon & Mars Energy Atlas')}</div>
-            <div className="subtitle">{tt('Güneş enerjisi santrali nereye kurulmalı?', 'Where should a solar power plant go?')}</div>
+            <div className="subtitle">LRO · MOLA · DIVINER · SWIM</div>
           </div>
         </div>
         <button className="tour-btn" onClick={startTour} title={tt('Tanıtım turu', 'Guided tour')}>

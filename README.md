@@ -120,6 +120,11 @@ kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Aray�
 - **Yan yana karşılaştırma:** analiz panelinden en fazla 6 yer (Ay ve Mars karışık) eklenir; güneş oranı, en uzun
   karanlık, panel alanı, depolama, kütle ve taşıma maliyeti tek tabloda, en iyi değerler işaretli. Tablo CSV ya da
   paylaşılabilir PNG olarak indirilir; liste tarayıcıda saklanır.
+- **Görev raporu:** analiz panelindeki "📄 Görev raporu" düğmesi seçili yerin tek sayfalık (A4) özetini çıkarır:
+  aylık / mevsimsel güneş grafiği, kutup ya da SWIM haritası, güneş ve sıcaklık değerleri, seçilen yük için güç
+  sistemi (panel, depo, kütle, taşıma maliyeti, fisyon alternatifi), gerçek takvimle görev simülasyonu, Dünya ile
+  iletişim (Ay) ve su buzu / yerinde üretim ile başa baş süresi. Rapor tarayıcıda çizilir, PNG ya da PDF olarak
+  indirilir (sunucu ve ek kütüphane gerekmez).
 - **Canlı güneş ve zaman çubuğu:** gerçek tarih için güneşin altındaki nokta hesaplanır ve gezegen o anki gibi
   aydınlatılır. Oynat / hızlandır (1 saat – 1 hafta / saniye), tarih seç, "şimdi"ye dön. Seçili noktada güneşin yüksekliği
   ve yönü, Ay kutuplarında ise o an arazi ufkunun arkasında kalıp kalmadığı gösterilir (ufuk grafiğinde nokta olarak).
@@ -245,6 +250,7 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | `src/traverse.ts` | Zamanlı gezinti: kule güneşi, gezgin bataryası, şarj / bekleme |
 | `src/artemis.ts` | Artemis III aday bölgeleri ve bölge analizi |
 | `src/compare.ts` | Karşılaştırma tablosu, CSV ve PNG dışa aktarma |
+| `src/report.ts`, `src/ReportModal.tsx` | Tek sayfalık görev raporu: içerik, tuvale çizim, PNG ve PDF çıktısı |
 | `src/earth.ts` | Ay'dan Dünya görünürlüğü ve iletişim kesintileri |
 | `src/dust2018.ts` | 2018 küresel toz fırtınası (Opportunity τ ölçümleri) |
 | `src/Tour.tsx` | Rehberli tur |

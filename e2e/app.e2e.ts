@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 /*
  * Uçtan uca arayüz testleri: tanıtım turu, enerji ışınlama, eğime göre rota planlama, su üretim istasyonu,
- * Mars iniş adayları ve çevrimdışı çalışma. Yayın derlemesi üzerinde koşar (playwright.config.ts).
+ * görev raporu, Mars iniş adayları ve çevrimdışı çalışma. Yayın derlemesi üzerinde koşar (playwright.config.ts).
  */
 
 const panel = (page: Page) => page.locator('aside.panel')
@@ -120,6 +120,22 @@ test.describe('su üretim istasyonu', () => {
     await p.getByRole('button', { name: /Işınlama modunda aç/ }).click()
     await expect(p.getByRole('heading', { name: 'Enerji ışınlama' })).toBeVisible()
     await expect(page).toHaveURL(/mode=beam.*r=/)
+  })
+
+  test('görev raporu açılır, PDF olarak indirilir', async ({ page }) => {
+    await page.goto('./?b=moon&p=-89.47,-138.04&h=10&panel=dikey')
+    await ready(page)
+    const p = panel(page)
+    await expect(p.getByRole('heading', { name: /Su üretim istasyonu/ })).toBeVisible({ timeout: 40_000 })
+    await p.getByRole('button', { name: /Görev raporu|tek sayfalık rapor/ }).click()
+    const dialog = page.locator('.report-box')
+    await expect(dialog.locator('.report-page img')).toBeVisible({ timeout: 60_000 })
+    const pdf = dialog.getByRole('button', { name: /PDF/ })
+    await expect(pdf).toBeEnabled()
+    const [download] = await Promise.all([page.waitForEvent('download'), pdf.click()])
+    expect(download.suggestedFilename()).toMatch(/^gorev-raporu-moon-.*\.pdf$/)
+    await dialog.getByRole('button', { name: /Kapat|×/ }).click()
+    await expect(dialog).toHaveCount(0)
   })
 })
 

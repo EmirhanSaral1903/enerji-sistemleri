@@ -13,6 +13,7 @@ import { COST_STEPS, costNote } from './cost'
 import { MissionTimeline } from './MissionTimeline'
 import { StationBlock } from './StationBlock'
 import { MarsIceBlock } from './MarsIceBlock'
+import { ReportModal } from './ReportModal'
 import type { Pt } from './beam'
 import type { CompareRow } from './compare'
 
@@ -45,6 +46,7 @@ function fmtDuration(h: number) {
 export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick, sunNow, costPerKg, setCostPerKg, onJumpTime, onCompare, onOpenBeam }: Props) {
   const [loadKW, setLoadKW] = useState(10)
   const [added, setAdded] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const elevation = data ? sampleElevation(data, body.id, pick.lat, pick.lon) : null
   const measuredVis = data && body.id === 'moon' ? sampleIllumination(data, pick.lat, pick.lon) : null
   // Ay kutupları: NASA arazisinden gerçek ufuk profili (yoksa LRO ölçümüne kalibre edilen tek açı)
@@ -146,6 +148,28 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
         >
           {added ? tt('✓ Eklendi', '✓ Added') : tt('⚖ Karşılaştırmaya ekle', '⚖ Add to comparison')}
         </button>
+      )}
+      <button className="compare-add" onClick={() => setReportOpen(true)} title={tt('Bu yerin analizini tek sayfalık rapor olarak indir', 'Download this site’s analysis as a one-page report')}>
+        📄 {tt('Görev raporu', 'Mission report')}
+      </button>
+      {reportOpen && (
+        <ReportModal
+          body={body}
+          pick={pick}
+          opts={opts}
+          res={res}
+          size={size}
+          loadKW={loadKW}
+          costPerKg={costPerKg}
+          elevationM={elevation}
+          measuredVis={measuredVis}
+          horizon={horizon}
+          earth={earth}
+          data={data}
+          target={target}
+          waterWt={waterWt}
+          onClose={() => setReportOpen(false)}
+        />
       )}
 
       {now && (

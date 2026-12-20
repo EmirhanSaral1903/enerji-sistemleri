@@ -1,5 +1,10 @@
 import { createRoot } from 'react-dom/client'
 import App from './App'
+// Yazı tipleri paketle birlikte sunulur (çevrimdışı çalışır, dış sunucuya istek gitmez); Türkçe için latin-ext
+import '@fontsource/barlow-condensed/latin-600.css'
+import '@fontsource/barlow-condensed/latin-ext-600.css'
+import '@fontsource/ibm-plex-mono/latin-400.css'
+import '@fontsource/ibm-plex-mono/latin-ext-400.css'
 import './index.css'
 
 // Not: drei'nin <Html> bileşeni StrictMode'un çift mount davranışıyla uyumsuz olduğu için StrictMode kullanılmıyor.
