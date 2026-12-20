@@ -11,6 +11,13 @@ let worker: Worker | null = null
 let seq = 0
 const pending = new Map<number, Pending>()
 
+/** Arka planda iş varken <html data-busy> işaretlenir (uçtan uca testler hesabın bittiğini buradan anlar) */
+function markBusy() {
+  if (typeof document === 'undefined') return
+  if (pending.size) document.documentElement.dataset.busy = String(pending.size)
+  else delete document.documentElement.dataset.busy
+}
+
 export function startWorker(d: NasaData) {
   if (worker || typeof Worker === 'undefined') return
   try {
@@ -27,12 +34,14 @@ export function startWorker(d: NasaData) {
       return
     }
     pending.delete(e.data.id)
+    markBusy()
     if (e.data.error) p.reject(new Error(e.data.error))
     else p.resolve(e.data.result)
   }
   worker.onerror = () => {
     for (const p of pending.values()) p.reject(new Error('işçi hatası'))
     pending.clear()
+    markBusy()
     worker = null
   }
   // Mars parçaları burada gerekmiyor; yalnızca Ay ve küresel haritalar kopyalanır
@@ -48,6 +57,7 @@ export function call<T>(type: string, args: unknown, progress?: (p: unknown) => 
   const id = ++seq
   return new Promise<T>((resolve, reject) => {
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject, progress })
+    markBusy()
     worker!.postMessage({ id, type, args })
   })
 }

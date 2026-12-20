@@ -232,17 +232,29 @@ export function drawReport(r: Report): HTMLCanvasElement {
     colY[k] += drawSection(g, s, colX[k], colY[k], colW) + 20
   }
 
-  // Dipnotlar
+  // Dipnotlar: tam genişlikte sığmıyorsa kısa kalan sütunun altına akar
+  g.font = `400 12px ${BODY}`
+  const footLines = (w: number) => r.footnotes.map((f) => wrapLines(g, f, w))
+  const footH = (ls: string[][]) => 28 + ls.reduce((h, l) => h + l.length * 16 + 4, 0)
+  let fx = M
+  let fw = PAGE_W - 2 * M
+  let lines = footLines(fw)
   let fy = Math.max(colY[0], colY[1]) + 6
+  if (fy + footH(lines) > PAGE_H - 50) {
+    const k = colY[0] <= colY[1] ? 0 : 1
+    fx = colX[k]
+    fw = colW
+    lines = footLines(fw)
+    fy = colY[k] + 6
+  }
   g.fillStyle = C.faint
-  g.fillRect(M, fy, PAGE_W - 2 * M, 1)
+  g.fillRect(fx, fy, fw, 1)
   fy += 22
   g.fillStyle = C.muted
-  g.font = `400 12px ${BODY}`
-  for (const f of r.footnotes) {
-    for (const l of wrapLines(g, f, PAGE_W - 2 * M)) {
+  for (const ls of lines) {
+    for (const l of ls) {
       if (fy > PAGE_H - 50) break
-      g.fillText(l, M, fy)
+      g.fillText(l, fx, fy)
       fy += 16
     }
     fy += 4

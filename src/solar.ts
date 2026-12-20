@@ -44,6 +44,16 @@ export interface SimOptions {
    * anlık ışınım dengesi kullanılır (ısı haritaları gibi hızlı taramalar için).
    */
   regolith?: boolean
+  /**
+   * Ay: zeminin eğimi ve baktığı yön (radyan; yön kuzeyden saat yönünde, yokuş aşağı). Verilirse regolit modeli
+   * yatay yüzey yerine bu eğimli yüzeye düşen güneşle çalışır (Diviner karşılaştırması). Panel hesabını etkilemez.
+   */
+  slope?: { slopeRad: number; aspectRad: number } | null
+  /**
+   * Ay (ufuk profiliyle): çevredeki güneşli arazinin (krater duvarları) zemine yansıttığı ışık ve kızılötesi. Kalıcı
+   * gölgedeki noktaları jeotermal tabana (~23 K) düşmekten kurtarır; Diviner ölçümleriyle karşılaştırıldı.
+   */
+  terrainIR?: boolean
 }
 
 export interface SimResult {
@@ -74,10 +84,18 @@ export interface SimResult {
   /** Regolit modeli açıksa yıl boyunca en düşük ve en yüksek yüzey sıcaklığı (K) */
   minSurfK?: number
   maxSurfK?: number
+  /** Regolit modeli açıksa yıllık ortalama yüzey sıcaklığı (K) */
+  meanSurfK?: number
 }
 
 const DEG = Math.PI / 180
 const SOLAR_CONST = 1361
+/**
+ * Çevre arazi ışınımı. wallRad: güneşe dönük duvarların tipik eğimi (kutup kraterleri ~20–30°). scale: zeminin
+ * yuttuğu oran (0,93) ile duvarların öz gölgelenmesinin (kutupta yalnızca üst kısımları aydınlanır) birleşik katsayısı;
+ * 80 kutup noktasında Diviner ölçümüne uydurulup bağımsız 119 noktada sınandı (src/validation.ts).
+ */
+export const TERRAIN = { scale: 0.3, wallRad: 25 * DEG }
 const DARK_THRESHOLD = 1 // W/m²'nin altı "karanlık" sayılır
 const SUN_DIAM = 0.533 * DEG // Güneş diskinin açısal çapı (Ay'dan)
 
@@ -262,28 +280,66 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
   let heatLitSum = 0
   let minSurfK = Infinity
   let maxSurfK = 0
+  let surfSum = 0
+  // Eğimli zemin (yalnızca Ay): güneşin yüzey normaliyle yaptığı açının kosinüsü
+  const tilt = body === 'moon' && opts.slope ? opts.slope : null
+  const cosTilt = tilt ? Math.cos(tilt.slopeRad) : 1
+  const sinTilt = tilt ? Math.sin(tilt.slopeRad) : 0
+  const groundCos = (sinE: number, elev: number, az: number) =>
+    tilt ? Math.max(0, sinE * cosTilt + Math.cos(elev) * sinTilt * Math.cos(az - tilt.aspectRad)) : Math.max(0, sinE)
+  const sunAz = (s: { decl: number; hourAngle: number }) =>
+    Math.atan2(
+      -Math.sin(s.hourAngle) * Math.cos(s.decl),
+      Math.sin(s.decl) * cosLat - Math.cos(s.decl) * Math.cos(s.hourAngle) * sinLat,
+    )
+  // Çevredeki arazi: her azimut diliminin gökyüzünde kapladığı görüş faktörü (yatay yüzey için sin²h). Dilimdeki duvar
+  // noktaya dönüktür ve TERRAIN.wallRad kadar eğimlidir; güneşe dönükse yuttuğunu hemen yeniden yayar (düşük ısıl
+  // eylemsizlik), yani parlaklığı ≈ S·cos i. Böylece güneşin karşı tarafındaki duvarlar aydınlanır, arkasındakiler değil.
+  const TB = 36
+  const terrainW = new Float64Array(TB)
+  let terrainOn = false
+  if (body === 'moon' && profile && opts.terrainIR) {
+    const per = profile.angles.length / TB
+    for (let k = 0; k < profile.angles.length; k++) {
+      terrainW[Math.floor(k / per)] += Math.sin(Math.max(0, profile.angles[k]) * DEG) ** 2 / profile.angles.length
+    }
+    terrainOn = terrainW.some((w) => w > 0)
+  }
+  const cosW = Math.cos(TERRAIN.wallRad)
+  const sinW = Math.sin(TERRAIN.wallRad)
+  const terrainFlux = (s: { flux: number }, elev: number, az: number) => {
+    if (!terrainOn || elev < -TERRAIN.wallRad) return 0
+    const a = Math.sin(elev) * cosW
+    const b = Math.cos(elev) * sinW
+    let q = 0
+    for (let k = 0; k < TB; k++) {
+      if (!terrainW[k]) continue
+      // Dilimin ortası azimut A'da duvar, noktaya (A + π yönüne) bakar
+      const A = ((k + 0.5) / TB) * 2 * Math.PI
+      const c = a + b * Math.cos(az - A - Math.PI)
+      if (c > 0) q += terrainW[k] * c
+    }
+    return TERRAIN.scale * s.flux * q
+  }
   const horizOnly = (t: number): { h: number; ir: number } => {
     const s = sunFn(t)
     const sinE = sinLat * Math.sin(s.decl) + cosLat * Math.cos(s.decl) * Math.cos(s.hourAngle)
     const elev = Math.asin(Math.max(-1, Math.min(1, sinE)))
+    const az = profile || tilt ? sunAz(s) : 0
     let visFrac: number
     if (profile) {
-      const az = Math.atan2(
-        -Math.sin(s.hourAngle) * Math.cos(s.decl),
-        Math.sin(s.decl) * cosLat - Math.cos(s.decl) * Math.cos(s.hourAngle) * sinLat,
-      )
       visFrac = Math.max(0, Math.min(1, (elev - horizonAt(profile, az)) / SUN_DIAM + 0.5))
     } else visFrac = elev > horizon ? 1 : 0
     let h = 0
-    if (visFrac > 0 && elev > 0) {
+    if (visFrac > 0 && (elev > 0 || tilt)) {
       if (body === 'mars') {
         const tau = climate ? marsDustTau(latDeg, s.ls) * altScale : tauAlt * s.tauFactor
         const att = Math.exp(-tau * airmass(elev))
         h = s.flux * sinE * (att + (1 - att) * 0.6 * Math.exp(-0.25 * tau))
-      } else h = s.flux * sinE
+      } else h = s.flux * groundCos(sinE, elev, az)
       h *= visFrac
     }
-    return { h, ir: body === 'mars' ? marsAtmIR(s.flux, latDeg, s.decl) : 0 }
+    return { h, ir: body === 'mars' ? marsAtmIR(s.flux, latDeg, s.decl) : terrainFlux(s, elev, az) }
   }
   if (opts.regolith) {
     const spinH = body === 'moon' ? 59 * 24 : 10 * MARS.solH
@@ -310,12 +366,9 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
     const elev = Math.asin(Math.max(-1, Math.min(1, sinE)))
 
     // Ufuk: ya arazi profili (güneşin yönüne göre) ya da her yönde aynı açı
+    const az = profile || tilt ? sunAz(s) : 0
     let visFrac: number
     if (profile) {
-      const az = Math.atan2(
-        -Math.sin(s.hourAngle) * Math.cos(s.decl),
-        Math.sin(s.decl) * cosLat - Math.cos(s.decl) * Math.cos(s.hourAngle) * sinLat,
-      )
       visFrac = Math.max(0, Math.min(1, (elev - horizonAt(profile, az)) / SUN_DIAM + 0.5))
     } else {
       visFrac = elev > horizon ? 1 : 0
@@ -345,18 +398,19 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
       else if (opts.panel === 'dikey') incident = direct * Math.cos(elev) + diffuseH * 0.5
       else incident = direct + diffuseH * 0.8
       incident *= visFrac
-      horizFlux = (direct * Math.max(0, sinE) + diffuseH) * visFrac
+      horizFlux = (direct * groundCos(sinE, elev, az) + diffuseH) * visFrac
     }
     let groundK: number
     let heat = 0
     if (reg) {
       // Uzun adımda (ısı haritası) alt adımlarla ilerle; akı adım boyunca sabit kabul edilir
-      const ir = body === 'mars' ? marsAtmIR(s.flux, latDeg, s.decl) : 0
+      const ir = body === 'mars' ? marsAtmIR(s.flux, latDeg, s.decl) : terrainFlux(s, elev, az)
       const sub = Math.max(1, Math.round(stepH / 2))
       for (let j = 0; j < sub; j++) reg.step(horizFlux, ir, (stepH / sub) * 3600)
       groundK = reg.Ts
       if (groundK < minSurfK) minSurfK = groundK
       if (groundK > maxSurfK) maxSurfK = groundK
+      surfSum += groundK
       heat = heaterWPerM2(body, groundK, reg.shallowK)
     } else groundK = groundTemp(body, horizFlux, latDeg)
     if (incident > DARK_THRESHOLD) {
@@ -417,7 +471,7 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
     nightTempK,
     heaterWPerM2: heaterDark,
     heaterLitWPerM2: reg && litN ? heatLitSum / litN : 0,
-    ...(reg ? { minSurfK, maxSurfK } : {}),
+    ...(reg ? { minSurfK, maxSurfK, meanSurfK: surfSum / n } : {}),
   }
 }
 

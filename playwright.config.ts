@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
+import { ms } from './e2e/slow'
 
 /*
  * Uçtan uca arayüz testleri (e2e/*.e2e.ts). Yayın derlemesi (vite build) GitHub Pages ile aynı alt yolda
@@ -9,8 +10,8 @@ const PORT = 4179
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.e2e.ts',
-  timeout: 90_000,
-  expect: { timeout: 20_000 },
+  timeout: ms(90_000),
+  expect: { timeout: ms(20_000) },
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,

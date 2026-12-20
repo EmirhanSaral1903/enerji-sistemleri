@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { ms } from './slow'
 
 /*
  * Uçtan uca arayüz testleri: tanıtım turu, enerji ışınlama, eğime göre rota planlama, su üretim istasyonu,
@@ -11,6 +12,11 @@ const panel = (page: Page) => page.locator('aside.panel')
 async function ready(page: Page) {
   await expect(page.locator('canvas').first()).toBeVisible()
   await expect(page.getByText('Ay & Mars Enerji Atlası')).toBeVisible()
+}
+
+/** Arka plan işçisindeki hesaplar bitene kadar bekler (workerClient <html data-busy> işaretler) */
+async function idle(page: Page, timeout = ms(60_000)) {
+  await expect(page.locator('html')).not.toHaveAttribute('data-busy', /.*/, { timeout })
 }
 
 test.describe('tanıtım turu', () => {
@@ -94,7 +100,7 @@ test.describe('rota planlama', () => {
 
     await p.getByRole('button', { name: /Eğime ve ışına göre planla/ }).click()
     const result = p.locator('.los', { hasText: /Rota .*yeniden çizildi|bacakta/ })
-    await expect(result).toBeVisible({ timeout: 60_000 })
+    await expect(result).toBeVisible({ timeout: ms(60_000) })
     await expect(result).toContainText('yeniden çizildi')
     await expect(page).toHaveURL(/r=-?\d/)
     const after = Number((await coverage.textContent())!.replace(/\D/g, ''))
@@ -111,8 +117,9 @@ test.describe('su üretim istasyonu', () => {
     await page.goto('./?b=moon&p=-89.47,-138.04&h=10&panel=dikey')
     await ready(page)
     const p = panel(page)
-    await expect(p.getByRole('heading', { name: /Su üretim istasyonu/ })).toBeVisible({ timeout: 40_000 })
-    await expect(p.locator('.los.ok', { hasText: /Yılda [\d,]+ t su/ })).toBeVisible({ timeout: 40_000 })
+    await expect(p.getByRole('heading', { name: /Su üretim istasyonu/ })).toBeVisible({ timeout: ms(40_000) })
+    await idle(page)
+    await expect(p.locator('.los.ok', { hasText: /Yılda [\d,]+ t su/ })).toBeVisible({ timeout: ms(40_000) })
     // Başa baş: istasyon kütlesi ve su olarak geri ödeme süresi
     const pay = p.locator('.payback')
     await expect(pay).toContainText('Başa baş')
@@ -126,10 +133,11 @@ test.describe('su üretim istasyonu', () => {
     await page.goto('./?b=moon&p=-89.47,-138.04&h=10&panel=dikey')
     await ready(page)
     const p = panel(page)
-    await expect(p.getByRole('heading', { name: /Su üretim istasyonu/ })).toBeVisible({ timeout: 40_000 })
+    await expect(p.getByRole('heading', { name: /Su üretim istasyonu/ })).toBeVisible({ timeout: ms(40_000) })
+    await idle(page)
     await p.getByRole('button', { name: /Görev raporu|tek sayfalık rapor/ }).click()
     const dialog = page.locator('.report-box')
-    await expect(dialog.locator('.report-page img')).toBeVisible({ timeout: 60_000 })
+    await expect(dialog.locator('.report-page img')).toBeVisible({ timeout: ms(60_000) })
     const pdf = dialog.getByRole('button', { name: /PDF/ })
     await expect(pdf).toBeEnabled()
     const [download] = await Promise.all([page.waitForEvent('download'), pdf.click()])
@@ -163,7 +171,7 @@ test.describe('küre üzerinde buz katmanı', () => {
     await page.goto('./?b=mars')
     await ready(page)
     const btn = page.locator('.toolbar button', { hasText: /❄/ })
-    await expect(btn).toBeEnabled({ timeout: 40_000 })
+    await expect(btn).toBeEnabled({ timeout: ms(40_000) })
     await btn.click()
     const legend = page.locator('.legend', { hasText: 'NASA SWIM' })
     await expect(legend).toBeVisible()
@@ -174,7 +182,7 @@ test.describe('küre üzerinde buz katmanı', () => {
 
     await page.goto('./?b=moon')
     await ready(page)
-    await expect(btn).toBeEnabled({ timeout: 40_000 })
+    await expect(btn).toBeEnabled({ timeout: ms(40_000) })
     await btn.click()
     await expect(page.locator('.legend', { hasText: 'LRO Diviner' })).toBeVisible()
     expect(errors).toEqual([])
@@ -187,7 +195,7 @@ test.describe('Artemis başa baş', () => {
     await ready(page)
     const p = panel(page)
     await expect(p.getByRole('heading', { name: /Artemis III aday bölgeleri/ })).toBeVisible()
-    await expect(p.getByText(/10 kW lazerli su istasyonu/).first()).toBeVisible({ timeout: 60_000 })
+    await expect(p.getByText(/10 kW lazerli su istasyonu/).first()).toBeVisible({ timeout: ms(60_000) })
     await expect(p.getByText(/başa baş \d+ (hafta|ay|yıl)/).first()).toBeVisible()
   })
 })
@@ -210,7 +218,7 @@ test.describe('çevrimdışı çalışma', () => {
             const hits = await Promise.all(names.map(async (n) => !!(await caches.match(new URL(n, document.baseURI).href, { ignoreSearch: true })) || !!(await caches.match(new URL(n + '.dz', document.baseURI).href))))
             return hits.every(Boolean)
           }),
-        { timeout: 60_000 },
+        { timeout: ms(60_000) },
       )
       .toBe(true)
 
@@ -221,7 +229,7 @@ test.describe('çevrimdışı çalışma', () => {
     await expect(p.getByText('LOLA rakımı:')).toBeVisible()
     await expect(p.getByText('NASA verisi').first()).toBeVisible()
     // Kutup verisi (ufuk, Diviner buzu) de önbellekten gelir
-    await expect(p.getByRole('heading', { name: /Su buzu ve yerinde üretim/ })).toBeVisible({ timeout: 40_000 })
+    await expect(p.getByRole('heading', { name: /Su buzu ve yerinde üretim/ })).toBeVisible({ timeout: ms(40_000) })
     await context.setOffline(false)
   })
 })

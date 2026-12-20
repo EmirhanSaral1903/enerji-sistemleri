@@ -5,7 +5,7 @@ import { sampleElevation, sampleIce, sampleIllumination, type NasaData } from '.
 import { DEFAULT_ISRU, surveyIce, waterEnergy } from './isru'
 import { beamBudget, DEFAULT_BEAM } from './beam'
 import { PolarMap } from './PolarMap'
-import { computeHorizon, horizonAt, type HorizonProfile } from './horizon'
+import { computeHorizon, horizonAt, surfaceSlope, type HorizonProfile } from './horizon'
 import { earthAltAz, moonGeometry, sunAltAz, type SunPoint } from './ephemeris'
 import { earthVisibility } from './earth'
 import { fmt, fmtHours, fmtLatLon, fmtMass, fmtMoney, getLang, pct, tt } from './i18n'
@@ -14,6 +14,7 @@ import { MissionTimeline } from './MissionTimeline'
 import { StationBlock } from './StationBlock'
 import { MarsIceBlock } from './MarsIceBlock'
 import { ReportModal } from './ReportModal'
+import { ValidationBlock } from './ValidationBlock'
 import type { Pt } from './beam'
 import type { CompareRow } from './compare'
 
@@ -59,12 +60,17 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
     () => (!horizon && measuredVis !== null ? calibrateHorizon(pick.lat, measuredVis) : null),
     [horizon, measuredVis, pick.lat],
   )
+  // Zeminin eğimi ve çevre arazinin ışınımı: Diviner ölçümleriyle doğrulanan zemin sıcaklığı modeli (src/validation.ts)
+  const slope = useMemo(
+    () => (horizon && data ? surfaceSlope(data, pick.lat, pick.lon) : null),
+    [horizon, data, pick.lat, pick.lon],
+  )
   const simOpts = useMemo(
     () =>
       horizon
-        ? { ...opts, horizonDeg: null, horizonProfile: horizon, years: 3, regolith: true }
+        ? { ...opts, horizonDeg: null, horizonProfile: horizon, years: 3, regolith: true, slope, terrainIR: true }
         : { ...opts, horizonDeg, regolith: true },
-    [opts, horizon, horizonDeg],
+    [opts, horizon, horizonDeg, slope],
   )
   const res = useMemo(() => simulate(body.id, pick.lat, simOpts), [body.id, pick.lat, simOpts])
   const size = useMemo(() => sizeSystem(loadKW, res), [loadKW, res])
@@ -378,6 +384,17 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
               <small>{tt('yıl boyunca zemin sıcaklığı aralığı', 'ground temperature range over the year')}</small>
             </div>
           )}
+          {iceHere && iceHere.tavgK > 0 && (
+            <div className="stat measured">
+              <span>
+                {fmt(iceHere.tavgK - 273.15)} °C
+              </span>
+              <small>
+                {tt('Diviner ölçümü: yıllık ortalama zemin', 'Diviner measured: annual mean ground')} · {tt('en yüksek', 'peak')} {fmt(iceHere.tmaxK - 273.15)} °C
+                {slope && ` · ${tt('eğim', 'slope')} ${fmt((slope.slopeRad * 180) / Math.PI)}°`}
+              </small>
+            </div>
+          )}
           {size.heaterW > 0 && (
             <div className="stat">
               <span>{fmt(size.heaterW)} W</span>
@@ -393,7 +410,15 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
             'Zemin sıcaklığı yıl boyunca saat saat regolit ısı iletim modeliyle hesaplanır (Ay: Hayne vd. 2017; Mars: ısıl eylemsizlik 250), görev takvimiyle aynı modeldir. Panel sıcaklığı ışınım dengesinden (Mars’ta ince atmosferle taşınım dahil) bulunur; hücre verimi 28 °C üstündeki her derece için %0,25 düşer. Depolama sistemi 0 °C’de tutulur: Ay’da vakum ve çok katmanlı yalıtım ısı kaybını küçük tutar, Mars’ta CO₂ gazı yalıtımı zayıflatır.',
             'Ground temperature is computed hour by hour over the year with a regolith heat-conduction model (Moon: Hayne et al. 2017; Mars: thermal inertia 250), the same model as the mission timeline. Panel temperature comes from a radiative balance (plus convection in the thin Martian air); cell efficiency drops 0.25% for every degree above 28 °C. The storage system is kept at 0 °C: on the Moon vacuum and multilayer insulation keep losses small, on Mars CO₂ gas weakens the insulation.',
           )}
+          {horizon &&
+            tt(
+              ' Ay kutuplarında zeminin eğimi ve çevredeki güneşli krater duvarlarının ışınımı da hesaba katılır.',
+              ' At the lunar poles the ground slope and radiation from sunlit crater walls nearby are included too.',
+            )}
         </p>
+        {body.id === 'moon' && (
+          <ValidationBlock data={data} lat={pick.lat} lon={pick.lon} />
+        )}
       </section>
 
       {earth && (

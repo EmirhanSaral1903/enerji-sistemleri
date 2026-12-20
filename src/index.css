@@ -243,3 +243,20 @@ table.compare td.best { color: #7ff0b0; font-weight: 700; }
 .report-bar button.close { position: static; background: none; border: none; font-size: 22px; padding: 0 4px; }
 .report-page { overflow: auto; padding: 14px; background: #1a1d2a; }
 .report-page img { width: 100%; display: block; box-shadow: 0 6px 30px rgba(0,0,0,.5); }
+
+/* Model doğrulaması (Diviner) */
+.stat.measured span { color: #7ff0b0; }
+.valid { margin-top: 10px; }
+.valid > .link { margin-left: 0; font-size: 12px; color: #a98bff; text-decoration: none; }
+.valid .seg { margin-top: 8px; }
+.valid-chart { width: 100%; height: auto; margin-top: 8px; background: #11152a; border-radius: 10px; }
+.valid-chart text { fill: #8c93a8; font-size: 9px; font-family: 'IBM Plex Mono', ui-monospace, monospace; }
+.valid-legend { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0; font-size: 11px; color: #8c93a8; }
+.valid-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.valid-legend i.ring { background: none; border: 2px solid #7ff0b0; width: 6px; height: 6px; }
+.valid-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 6px 0; }
+.valid-table th { color: #8c93a8; font-weight: 400; font-size: 10.5px; text-align: right; padding: 3px 4px; }
+.valid-table td { padding: 4px; text-align: right; border-top: 1px solid #232a40; color: #cfd4e4; font-family: 'IBM Plex Mono', ui-monospace, monospace; }
+.valid-table td:first-child { text-align: left; font-family: inherit; }
+.valid-table tr.best td { color: #ffcc4d; }
+.valid-here { font-size: 12px; color: #cfd4e4; margin: 4px 0; } .valid-here b { color: #7ff0b0; }

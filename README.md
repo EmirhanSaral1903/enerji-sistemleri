@@ -124,7 +124,21 @@ kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Aray�
   aylık / mevsimsel güneş grafiği, kutup ya da SWIM haritası, güneş ve sıcaklık değerleri, seçilen yük için güç
   sistemi (panel, depo, kütle, taşıma maliyeti, fisyon alternatifi), gerçek takvimle görev simülasyonu, Dünya ile
   iletişim (Ay) ve su buzu / yerinde üretim ile başa baş süresi. Rapor tarayıcıda çizilir, PNG ya da PDF olarak
-  indirilir (sunucu ve ek kütüphane gerekmez).
+  indirilir (sunucu ve ek kütüphane gerekmez). Rapor Türkçe ya da İngilizce çıkar; birimler metriktir (°C, kW, kWh, t),
+  takvim UTC'dir.
+- **Ölçümle doğrulanmış zemin sıcaklığı:** Ay kutuplarında saatlik regolit modeli artık zeminin eğimini (LOLA
+  arazisinden, ~480 m ölçekte) ve çevredeki güneşli krater duvarlarının ışınımını hesaba katar. Model, iki kutupta
+  rastgele seçilen 119 noktada LRO Diviner'ın ölçtüğü yıllık ortalama ve en yüksek sıcaklıkla karşılaştırıldı; analiz
+  panelindeki "Model doğrulaması" grafiği eski ve yeni modeli ölçüme karşı gösterir ve seçili noktayı işaretler:
+
+  | Model | Yıllık ortalama: ort. mutlak fark / sistematik fark | Yıllık en yüksek: ort. mutlak fark / sistematik fark |
+  | --- | --- | --- |
+  | Yatay zemin (eski) | 29 K / −20 K | 43 K / −23 K |
+  | + eğim | 25 K / −2 K | 33 K / +10 K |
+  | + çevre arazi ışınımı (yeni) | **22 K / +7 K** | **31 K / +14 K** |
+
+  Arazi ışınımının tek katsayısı başka 80 noktada seçildi; tablodaki noktalar onu hiç görmedi. Seçili noktanın Diviner
+  ölçümü sıcaklık bölümünde de gösterilir.
 - **Canlı güneş ve zaman çubuğu:** gerçek tarih için güneşin altındaki nokta hesaplanır ve gezegen o anki gibi
   aydınlatılır. Oynat / hızlandır (1 saat – 1 hafta / saniye), tarih seç, "şimdi"ye dön. Seçili noktada güneşin yüksekliği
   ve yönü, Ay kutuplarında ise o an arazi ufkunun arkasında kalıp kalmadığı gösterilir (ufuk grafiğinde nokta olarak).
@@ -180,13 +194,17 @@ saatlik hesabıyla %25 içinde uyuşmalıdır. SWIM haritasında Arcadia sığ b
 
 Örtük regolit çözücüsü eski açık şemayla saat saat karşılaştırılır (Ay ve Mars'ta 3 K içinde); gün doğumunda ani
 güneşte yüzey sıcaklığı sıçramamalıdır. Başa baş süresi taşıma fiyatından bağımsız olmalı, ışınla buza ulaşılan
-Artemis bölgelerinde istasyon 10 yıldan kısa sürede kendini çıkarmalıdır.
+Artemis bölgelerinde istasyon 10 yıldan kısa sürede kendini çıkarmalıdır. Sıcaklık doğrulamasında eğim ve arazi
+ışınımlı model, bağımsız kutup noktalarında yatay modelden daha az hata vermelidir; uygulamadaki doğrulama grafiğinin
+verisi `WRITE_VALIDATION=1 npx vitest run tests/validation.test.ts` ile yeniden üretilir. Görev raporunun PDF'inde
+xref tablosunun her ofseti doğru nesneyi göstermelidir.
 
 Uçtan uca arayüz testleri ([Playwright](https://playwright.dev), `e2e/`) yayın derlemesini gerçek bir tarayıcıda
 açar: tanıtım turunun tüm adımları, hazır ışınlama senaryosu ve paylaşılan bağlantı, örnek rotanın eğime göre
 yeniden planlanıp geri alınması, su üretim istasyonu ve başa baş hesabı, Mars iniş adayları, kürede buz katmanı,
-Artemis listesinde başa baş süresi ve service worker kurulduktan sonra
-bağlantı kesilince sitenin NASA verisiyle açılması.
+Artemis listesinde başa baş süresi, görev raporunun açılıp PDF olarak indirilmesi ve service worker kurulduktan sonra
+bağlantı kesilince sitenin NASA verisiyle açılması. Testler, arka plan hesabının bittiğini `<html data-busy>`
+işaretinden anlar; zaman sınırları yerelde 2,5 kat geniştir (yavaş makinede `E2E_SLOW=4 npm run e2e`).
 
 ## Çalıştırma
 
@@ -256,6 +274,7 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | `src/Tour.tsx` | Rehberli tur |
 | `src/worker.ts`, `src/workerClient.ts` | Ağır hesaplar için Web Worker ve yedekli çağrı |
 | `src/thermal.ts` | Regolit ısı iletimi (saatlik yüzey sıcaklığı) ve ısıtıcı gücü |
+| `src/validation.ts`, `src/ValidationBlock.tsx` | Zemin sıcaklığı modelinin Diviner ölçümleriyle karşılaştırılması ve grafiği |
 | `src/pathfind.ts` | Eğime ve ışın kapsamasına duyarlı A\* rota planlama, rota yükseklik profili |
 | `src/isru.ts` | Diviner buz araması ve su çıkarma / elektroliz enerjisi |
 | `src/station.ts` | Su üretim istasyonu: kule, lazer, fabrika ve gezginle taşıma, yıllık saatlik simülasyon |
@@ -283,8 +302,10 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 - Mars toz iklimi gerçek bir iklim veritabanı değil, rover ölçümlerine uydurulmuş analitik bir yaklaşımdır; küresel
   toz fırtınası yılları dahil değildir (bunun için τ elle girilebilir).
 - Isı haritası ve en iyi yeri bulma hızlı olsun diye kararlı durum sıcaklık modelini kullanır; analiz paneli ve görev
-  takvimi ısıl ataletli saatlik regolit modelini kullanır. Saatlik modelde zemin yataydır, çevredeki yamaçlardan gelen
-  yansıyan ışık ve kızılötesi yoktur (kalıcı gölgeler gerçekte ~25–40 K'den biraz daha sıcaktır).
+  takvimi ısıl ataletli saatlik regolit modelini kullanır. Eğim ve çevre arazi ışınımı yalnızca Ay kutuplarında
+  (arazi modeli olan yerlerde) ve analiz panelinde hesaba katılır; görev takvimi zemini yatay kabul eder. Kalıcı
+  gölgelerde hata büyüktür (yıllık ortalamada ~35 K): 240 m arazi modeli küçük ölçekli gölgeleri ve krater
+  duvarlarının kendi gölgesini çözemez, arazi ışınımı tek katsayılı bir yaklaşımdır.
 - Diviner buz haritası suyun nerede kararlı kalabileceğini gösterir, ne kadar buz olduğunu değil; su oranı varsayımdır
   (LCROSS %5,6). Su çıkarma enerjisi kaba bir fırın modelidir (ısı geri kazanımı yok, %50 verim).
 - Başa baş hesabı yalnızca taşıma kütlesine bakar; kütleler kavram çalışmalarının mertebesinde kaba varsayımlardır

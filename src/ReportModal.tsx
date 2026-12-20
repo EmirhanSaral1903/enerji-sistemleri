@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { DEFAULT_BEAM, type Pt } from './beam'
 import type { BodyDef } from './bodies'
 import { download } from './compare'
-import type { NasaData } from './data'
+import { sampleIce, type NasaData } from './data'
 import type { EarthVisibility } from './earth'
 import { fmtYears, stationMass, sunOnlyPanelKg } from './economics'
 import type { HorizonProfile } from './horizon'
@@ -124,6 +124,13 @@ async function buildReport(p: Props): Promise<Report> {
   temp.rows.push({ label: tt('Karanlıkta ortalama zemin', 'Mean ground in the dark'), value: degC(res.nightTempK) })
   temp.rows.push({ label: tt('En yüksek panel sıcaklığı', 'Peak panel temperature'), value: degC(res.panelTempMaxK) })
   if (size.heaterW > 0) temp.rows.push({ label: tt('Depo ısıtıcısı (karanlıkta)', 'Storage heater (in the dark)'), value: `${fmt(size.heaterW)} W` })
+  const measured = !isMars && p.data ? sampleIce(p.data, pick.lat, pick.lon) : null
+  if (measured && measured.tavgK > 0)
+    temp.rows.push({
+      label: tt('Diviner ölçümü, zemin', 'Diviner measured ground'),
+      value: `${degC(measured.tavgK)}`,
+      note: tt(`yıllık ortalama · en yüksek ${degC(measured.tmaxK)}`, `annual mean · peak ${degC(measured.tmaxK)}`),
+    })
   sections.push(temp)
 
   // Güç sistemi
@@ -219,7 +226,7 @@ async function buildReport(p: Props): Promise<Report> {
       title: tt('Su buzu ve üretim', 'Water ice and production'),
       rows: [
         { label: tt('Işınla ulaşılan en yakın buz', 'Nearest beam-reachable ice'), value: `${fmt(t.km, 1)} km`, note: t.depthM > 0 ? `${fmt(t.depthM * 100)} cm ${tt('derinde', 'deep')}` : tt('yüzeyde', 'at the surface') },
-        { label: tt('1 kg su', '1 kg of water'), value: `${fmt(w.kWhPerKg, 1)} kWh`, note: `${tt('su oranı', 'water content')} %${fmt(p.waterWt * 100, 1)}` },
+        { label: tt('1 kg su', '1 kg of water'), value: `${fmt(w.kWhPerKg, 1)} kWh`, note: `${tt('su oranı', 'water content')} ${pct(p.waterWt, 1)}` },
         { label: tt('10 kW lazerli istasyon', '10 kW laser station'), value: `${fmt(st.totalWaterKg / 1000, 1)} t/${tt('yıl', 'yr')}`, note: `${fmt(st.haul.trips)} ${tt('sefer', 'trips')}, ${st.haul.roversNeeded} ${tt('gezgin', 'rover(s)')}` },
         { label: tt('İstasyon kütlesi', 'Station mass'), value: fmtMass(mass.totalKg) },
         { label: tt('Başa baş (su olarak)', 'Break-even (as water)'), value: fmtYears(yrs), tone: yrs < 2 ? 'good' : yrs > 10 ? 'bad' : undefined },
@@ -262,7 +269,7 @@ async function buildReport(p: Props): Promise<Report> {
     kicker: tt(`${body.name.toLocaleUpperCase('tr')} · GÖREV RAPORU`, `${body.name.toUpperCase()} · MISSION REPORT`),
     title: pick.name ?? tt('Seçilen bölge', 'Selected site'),
     subtitle: `${fmtLatLon(pick.lat, pick.lon)}${p.elevationM !== null ? ` · ${isMars ? 'MOLA' : 'LOLA'} ${fmt(p.elevationM)} m` : ''}`,
-    meta: `${panelLabel} · ${isMars ? tt('rakım', 'elevation') : tt('direk', 'mast')} ${fmt(opts.heightM)} m · ${tt('verim', 'efficiency')} %${fmt(opts.efficiency * 100)} · ${dateFmt.format(Date.now())}`,
+    meta: `${panelLabel} · ${isMars ? tt('rakım', 'elevation') : tt('direk', 'mast')} ${fmt(opts.heightM)} m · ${tt('verim', 'efficiency')} ${pct(opts.efficiency)} · ${dateFmt.format(Date.now())}`,
     sections,
     seasonal: res.seasonal,
     seasonalLabels: res.seasonal.map((_, i) => (isMars ? `${i * 30}°` : String(i + 1))),
@@ -273,6 +280,10 @@ async function buildReport(p: Props): Promise<Report> {
       isMars
         ? tt('Veri: MGS MOLA yükseklik, NASA SWIM 2.0 buz tutarlılığı (Morgan vd. 2021); toz iklimi rover ölçümlerine uydurulmuş analitik model.', 'Data: MGS MOLA elevation, NASA SWIM 2.0 ice consistency (Morgan et al. 2021); dust climate is an analytic fit to rover measurements.')
         : tt('Veri: LRO LOLA yükseklik ve güneş görünürlüğü (Mazarico vd. 2011), LRO Diviner buz kararlılığı (Paige vd. 2010); sıcaklık Hayne vd. 2017 regolit modeli.', 'Data: LRO LOLA elevation and sun visibility (Mazarico et al. 2011), LRO Diviner ice stability (Paige et al. 2010); temperature from the Hayne et al. 2017 regolith model.'),
+      tt(
+        'Birimler metrik (SI): sıcaklık °C, güç kW, enerji kWh, kütle t (1000 kg), para ABD doları. Takvim UTC; "ay ay" grafiği Dünya takvim aylarıdır. Ay kutuplarında zemin sıcaklığı modeli, 119 bağımsız noktada Diviner ölçümüyle karşılaştırıldı (yıllık ortalamada ortalama mutlak fark ~22 K).',
+        'Units are metric (SI): temperature °C, power kW, energy kWh, mass t (1000 kg), money US dollars. Calendar in UTC; the "monthly" chart uses Earth calendar months. At the lunar poles the ground temperature model was compared with Diviner at 119 independent points (mean absolute error ~22 K for the annual mean).',
+      ),
       tt('Kütle ve maliyetler kaba varsayımlardır; yalnızca Dünya’dan yüzeye taşıma sayılır. Buz haritaları buzun nerede bulunabileceğini gösterir, miktarını değil.', 'Masses and costs are rough assumptions; only delivery from Earth to the surface is counted. Ice maps show where ice may be, not how much.'),
     ],
   }

@@ -78,7 +78,23 @@ export function polarFrame(d: NasaData, lat: number, lon: number) {
   return { g, line, samp, north, east, R }
 }
 
-export function computeHorizon(d: NasaData, lat: number, lon: number, mastM: number): HorizonProfile | null {
+/**
+ * Zeminin eğimi ve baktığı yön (radyan; yön kuzeyden saat yönünde, yokuş aşağı). Yükseklik haritasında ±1 piksel
+ * (240 m DEM'de 480 m taban) merkezi farkla hesaplanır; bu, Diviner sıcaklık hücresiyle (≈480 m) aynı ölçektir.
+ */
+export function surfaceSlope(d: NasaData, lat: number, lon: number): { slopeRad: number; aspectRad: number } | null {
+  const f = polarFrame(d, lat, lon)
+  if (!f) return null
+  const { g, north, east } = f
+  if (f.line < 2 || f.samp < 2 || f.line > g.N - 3 || f.samp > g.N - 3) return null
+  const at = (dN: number, dE: number) =>
+    bilinear(g, f.line + dN * north.l + dE * east.l, f.samp + dN * north.s + dE * east.s)
+  const dzdN = (at(1, 0) - at(-1, 0)) / (2 * g.px)
+  const dzdE = (at(0, 1) - at(0, -1)) / (2 * g.px)
+  return { slopeRad: Math.atan(Math.hypot(dzdN, dzdE)), aspectRad: Math.atan2(-dzdE, -dzdN) }
+}
+
+export function computeHorizon(d: NasaData, lat: number, lon: number, mastM: number, ground = false): HorizonProfile | null {
   const f = polarFrame(d, lat, lon)
   if (!f) return null
   const { g, north, east, R } = f
@@ -86,7 +102,8 @@ export function computeHorizon(d: NasaData, lat: number, lon: number, mastM: num
   // Gözlemci yüksekliği: hücre ortalaması ile hücredeki en yüksek 40 m pikselin ortası.
   // 60 rastgele kutup noktasında LRO ölçümüyle karşılaştırıldığında en dengeli sonucu bu verdi
   // (ortalama fark ≈ 2,4 puan; zirvelerde ortalama tek başına %20–40 düşük, maksimum ise hafif iyimser kalıyor).
-  const observerElevM = observerElevation(d, g, f.line, f.samp)
+  // ground: zeminin kendisi (sıcaklık karşılaştırması) için hücredeki enterpole yükseklik
+  const observerElevM = ground ? bilinear(g, f.line, f.samp) : observerElevation(d, g, f.line, f.samp)
   const hObs = observerElevM + mastM
   const angles = new Float32Array(AZ_STEPS)
   const maxSteps = 700 // ~168 km
