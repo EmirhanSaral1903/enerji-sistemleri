@@ -11,7 +11,8 @@ kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Aray�
 
 ![Tanıtım](docs/demo.gif)
 
-Yöntem ve doğrulamanın özeti (İngilizce): [docs/METHOD.md](docs/METHOD.md).
+Yöntem ve doğrulamanın özeti (İngilizce): [docs/METHOD.md](docs/METHOD.md). Sıcaklık modelinin NASA ölçümleriyle nasıl
+düzeltildiğini anlatan yazı: [docs/YAZI.md](docs/YAZI.md).
 
 ## Özellikler
 

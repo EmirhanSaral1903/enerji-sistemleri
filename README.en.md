@@ -72,7 +72,8 @@ push). Highlights:
 - **Mars:** the 2018 storm cuts modelled output to 5.7% of pre-storm (Opportunity measured 3.4%); hourly temperatures
   fall in the range Perseverance's MEDA recorded at Jezero.
 
-Details, equations and limits: [docs/METHOD.md](docs/METHOD.md).
+Details, equations and limits: [docs/METHOD.md](docs/METHOD.md). The story of how the temperature model was checked
+and fixed: [docs/WRITEUP.md](docs/WRITEUP.md).
 
 ## Run it
 
