@@ -136,6 +136,8 @@ export function PolarMap({ data, center, markers, line, winPx = 500, onPick, cap
       ctx.stroke()
       ctx.setLineDash([])
     }
+    // Etiketler çakışmasın: sağ üst, sağ alt, sol üst, sol alt sırayla denenir
+    const placed: { x: number; y: number; w: number; h: number }[] = []
     for (const m of markers) {
       const q = toCanvas(m.lat, m.lon)
       if (!q) continue
@@ -150,10 +152,20 @@ export function PolarMap({ data, center, markers, line, winPx = 500, onPick, cap
       ctx.stroke()
       if (m.label) {
         ctx.font = 'bold 12px system-ui, sans-serif'
+        const w = ctx.measureText(m.label).width
+        const spots = [
+          [q.x + 10, q.y - 10],
+          [q.x + 10, q.y + 22],
+          [q.x - 10 - w, q.y - 10],
+          [q.x - 10 - w, q.y + 22],
+        ]
+        const hit = (x: number, y: number) => placed.some((r) => x < r.x + r.w && x + w > r.x && y - 12 < r.y && y > r.y - r.h)
+        const [lx, ly] = spots.find(([x, y]) => !hit(x, y)) ?? spots[0]
+        placed.push({ x: lx, y: ly, w, h: 12 })
         ctx.fillStyle = '#000a'
-        ctx.fillText(m.label, q.x + 11, q.y - 9)
+        ctx.fillText(m.label, lx + 1, ly + 1)
         ctx.fillStyle = m.color
-        ctx.fillText(m.label, q.x + 10, q.y - 10)
+        ctx.fillText(m.label, lx, ly)
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

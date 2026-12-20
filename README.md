@@ -1,11 +1,17 @@
 # Ay & Mars Enerji Atlası
 
+**Türkçe** · [English](README.en.md)
+
 **Canlı demo:** https://emirhansaral1903.github.io/enerji-sistemleri/
 
 Ay ve Mars'ta güneş enerjisi santrali kurmak için en verimli bölgeleri gösteren 3D etkileşimli bir araç.
 Gezegene tıkla, yakınlaş, bir bölge seç: yıllık güneş potansiyeli, gece süresi, gereken panel alanı,
 depolama ve nükleer alternatifle kütle karşılaştırması hesaplanır. Güneş görmeyen bölgeler için
-kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Arayüz Türkçe ve İngilizcedir, telefonda da çalışır.
+kablosuz enerji ışınlama (lazer / mikrodalga) senaryoları kurulabilir. Arayüz Türkçe ve İngilizcedir.
+
+![Tanıtım](docs/demo.gif)
+
+Yöntem ve doğrulamanın özeti (İngilizce): [docs/METHOD.md](docs/METHOD.md).
 
 ## Özellikler
 
@@ -216,6 +222,7 @@ npm run build && npm run e2e   # uçtan uca arayüz testleri (ilk kez: npx playw
 ```
 
 Dil `?lang=en` / `?lang=tr` ya da sağ üstteki düğmeyle değişir.
+README görselleri (`docs/img`, `docs/demo.gif`) yayın derlemesinden `node scripts/capture-demo.mjs` ile yeniden üretilir.
 
 Uygulamanın kullandığı hazırlanmış veri (`public/data`, `public/textures`, ~58 MB; bunun 33 MB'ı yalnızca gerektikçe
 yüklenen Mars parçaları) depoda bulunur.

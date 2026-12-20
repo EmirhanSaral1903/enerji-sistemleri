@@ -54,6 +54,11 @@ export interface SimOptions {
    * gölgedeki noktaları jeotermal tabana (~23 K) düşmekten kurtarır; Diviner ölçümleriyle karşılaştırıldı.
    */
   terrainIR?: boolean
+  /**
+   * Ay: zeminin kendi ufku (gözlemci zemin seviyesinde). horizonProfile panelin (direk tepesinin) ufkudur; zemin
+   * sıcaklığı bununla hesaplanırsa direk yükseldikçe zemin de daha çok güneş görmüş olur. Verilmezse panelinki kullanılır.
+   */
+  groundHorizonProfile?: HorizonProfile | null
 }
 
 export interface SimResult {
@@ -250,6 +255,7 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
   const horizon = opts.horizonDeg != null ? opts.horizonDeg * DEG : -dip
   const sunFn = body === 'moon' ? moonSun : marsSun
   const profile = body === 'moon' ? opts.horizonProfile ?? null : null
+  const gProfile = body === 'moon' ? opts.groundHorizonProfile ?? profile : null
   const totalH = body === 'moon' ? MOON.totalH * (opts.years ?? 1) : MARS.yearSols * MARS.solH
   const altScale = Math.exp(-opts.heightM / MARS.scaleHeightM)
   const tauAlt = body === 'mars' ? opts.tau * altScale : 0
@@ -298,10 +304,10 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
   const TB = 36
   const terrainW = new Float64Array(TB)
   let terrainOn = false
-  if (body === 'moon' && profile && opts.terrainIR) {
-    const per = profile.angles.length / TB
-    for (let k = 0; k < profile.angles.length; k++) {
-      terrainW[Math.floor(k / per)] += Math.sin(Math.max(0, profile.angles[k]) * DEG) ** 2 / profile.angles.length
+  if (body === 'moon' && gProfile && opts.terrainIR) {
+    const per = gProfile.angles.length / TB
+    for (let k = 0; k < gProfile.angles.length; k++) {
+      terrainW[Math.floor(k / per)] += Math.sin(Math.max(0, gProfile.angles[k]) * DEG) ** 2 / gProfile.angles.length
     }
     terrainOn = terrainW.some((w) => w > 0)
   }
@@ -325,10 +331,10 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
     const s = sunFn(t)
     const sinE = sinLat * Math.sin(s.decl) + cosLat * Math.cos(s.decl) * Math.cos(s.hourAngle)
     const elev = Math.asin(Math.max(-1, Math.min(1, sinE)))
-    const az = profile || tilt ? sunAz(s) : 0
+    const az = gProfile || tilt ? sunAz(s) : 0
     let visFrac: number
-    if (profile) {
-      visFrac = Math.max(0, Math.min(1, (elev - horizonAt(profile, az)) / SUN_DIAM + 0.5))
+    if (gProfile) {
+      visFrac = Math.max(0, Math.min(1, (elev - horizonAt(gProfile, az)) / SUN_DIAM + 0.5))
     } else visFrac = elev > horizon ? 1 : 0
     let h = 0
     if (visFrac > 0 && (elev > 0 || tilt)) {
@@ -366,7 +372,7 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
     const elev = Math.asin(Math.max(-1, Math.min(1, sinE)))
 
     // Ufuk: ya arazi profili (güneşin yönüne göre) ya da her yönde aynı açı
-    const az = profile || tilt ? sunAz(s) : 0
+    const az = profile || gProfile || tilt ? sunAz(s) : 0
     let visFrac: number
     if (profile) {
       visFrac = Math.max(0, Math.min(1, (elev - horizonAt(profile, az)) / SUN_DIAM + 0.5))
@@ -399,6 +405,11 @@ export function simulate(body: BodyId, latDeg: number, opts: SimOptions, stepH =
       else incident = direct + diffuseH * 0.8
       incident *= visFrac
       horizFlux = (direct * groundCos(sinE, elev, az) + diffuseH) * visFrac
+    }
+    if (gProfile && gProfile !== profile) {
+      // Zemin kendi ufkuyla (yalnızca Ay: dağınık ışık yok)
+      const gVis = Math.max(0, Math.min(1, (elev - horizonAt(gProfile, az)) / SUN_DIAM + 0.5))
+      horizFlux = gVis > 0 ? s.flux * groundCos(sinE, elev, az) * gVis : 0
     }
     let groundK: number
     let heat = 0

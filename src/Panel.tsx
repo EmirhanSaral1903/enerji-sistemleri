@@ -65,12 +65,17 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
     () => (horizon && data ? surfaceSlope(data, pick.lat, pick.lon) : null),
     [horizon, data, pick.lat, pick.lon],
   )
+  // Zemin sıcaklığı zeminin kendi ufkuyla hesaplanır (direk tepesinden değil)
+  const groundHorizon = useMemo(
+    () => (horizon && data ? computeHorizon(data, pick.lat, pick.lon, 0, true) : null),
+    [horizon, data, pick.lat, pick.lon],
+  )
   const simOpts = useMemo(
     () =>
       horizon
-        ? { ...opts, horizonDeg: null, horizonProfile: horizon, years: 3, regolith: true, slope, terrainIR: true }
+        ? { ...opts, horizonDeg: null, horizonProfile: horizon, groundHorizonProfile: groundHorizon, years: 3, regolith: true, slope, terrainIR: true }
         : { ...opts, horizonDeg, regolith: true },
-    [opts, horizon, horizonDeg, slope],
+    [opts, horizon, horizonDeg, slope, groundHorizon],
   )
   const res = useMemo(() => simulate(body.id, pick.lat, simOpts), [body.id, pick.lat, simOpts])
   const size = useMemo(() => sizeSystem(loadKW, res), [loadKW, res])
