@@ -31,10 +31,12 @@ tridiagonal solve) with a radiative surface `(1 − A)·G + L + k·∂T/∂z = �
 
 - *Slope and aspect* from central differences on the elevation model (±240 m, the same ~480 m scale as a Diviner
   cell). Insolation is `S·cos i` on the tilted surface, not `S·sin(elevation)` on flat ground.
-- *Radiation from sunlit crater walls.* Each azimuth sector of the horizon occupies a view factor `sin²h`. A wall there
+- *Radiation from sunlit crater walls.* The terrain a point sees is split into 36 azimuth sectors, each with its view
+  factor (`sin²h`) weighted by how often LRO measured that terrain to be sunlit. A wall there
   faces the point, is tilted β = 25°, and re-emits what it absorbs almost at once (low thermal inertia), so its
-  exitance is ≈ `S·cos i_wall`. Only walls facing the Sun contribute. The sum is scaled by a single coefficient (0.3)
-  that lumps together absorptance and walls shading themselves (at the pole only their upper parts are lit).
+  exitance is ≈ `S·cos i_wall`. Only walls facing the Sun contribute. The sum is scaled by a single coefficient (2.5).
+  It is above 1 because LRO's fraction averages over all Sun directions, while a wall is lit only when the Sun faces it.
+  The annual model and the real-calendar mission timeline share this code. (`ground.ts`)
 - *Ground-level horizon.* Ground temperature uses the horizon seen from the ground; panel sunlight uses the horizon
   from the top of the mast.
 
@@ -64,14 +66,17 @@ and heater hour by hour from a chosen date and searches multipliers for the ligh
 | What | Against | Result |
 |---|---|---|
 | Polar sun fraction | LRO LOLA 18.6-year illumination maps, 100 random points | MAE 2.3 points, bias +1.0 |
-| Ground temperature, annual mean | LRO Diviner Polar Resource Product, 119 random points | MAE 22 K, bias +7 K (flat model: 29 K, −20 K) |
-| Ground temperature, annual peak | same, both clipped at 255 K as Diviner's product is | MAE 31 K, bias +14 K (flat: 43 K, −23 K) |
+| Ground temperature, annual mean | LRO Diviner Polar Resource Product, 119 random points | MAE 23 K, bias +8 K (flat model: 29 K, −20 K) |
+| Ground temperature, annual peak | same, both clipped at 255 K as Diviner's product is | MAE 31 K, bias +13 K (flat: 43 K, −23 K) |
+| Same, permanent shadow | 60 random points where LRO measured no sunlight | annual mean: MAE 28 K, bias −20 K (flat: 52 K, −49 K); peak: MAE 87 K, bias −76 K (flat: 123 K, −115 K) |
 | Equatorial temperatures | Diviner range | noon 370–400 K, pre-dawn 85–110 K |
 | Mars temperatures | Perseverance MEDA at Jezero | ~170–290 K |
 | 2018 global dust storm | Opportunity: 645 → 22 Wh/sol (3.4%) | model 5.7% of pre-storm |
 | Sun position | Curiosity and Perseverance landing times, Meeus example 53.a, real eclipse dates | within ~0.1° |
 
-The terrain-radiation coefficient was chosen on 80 points (seed 7) and tested on 119 different points (seed 12345).
+The terrain-radiation coefficient was chosen on 80 random points (seed 7) and 60 permanently shadowed points (seed 101), then
+tested on 119 and 60 different points (seeds 12345 and 2024). An earlier version used one coefficient (0.3) without the
+LRO weighting: 22 K on the general points and 34 K in permanent shadow.
 The temperature data behind the in-app chart is regenerated with
 `WRITE_VALIDATION=1 npx vitest run tests/validation.test.ts`.
 
@@ -79,12 +84,11 @@ The temperature data behind the in-app chart is regenerated with
 
 ## 6. Limits
 
-- **Permanent shadow.** Temperature errors stay large there (~35 K on the annual mean). The 240 m terrain cannot resolve
-  small shadows, and wall radiation is a one-coefficient approximation.
-- **Sunlit ridges can run warm.** Example: at the connecting ridge the model gives 114 K for the annual mean and Diviner
+- **Permanent shadow.** Temperature errors stay large there (~28 K on the annual mean, ~87 K on the peak). The 240 m
+  terrain cannot resolve small shadows, and wall radiation is a one-coefficient approximation.
+- **Sunlit ridges can run warm.** Example: at the connecting ridge the model gives 115 K for the annual mean and Diviner
   92 K. A ~480 m Diviner cell probably mixes the lit crest with shaded slopes.
-- **Slope and terrain radiation are applied in the site analysis only.** The real-calendar mission timeline still
-  treats the ground as flat.
+- **Slope and terrain radiation need the elevation model**, so they apply only at the lunar poles (|latitude| ≥ 85°).
 - **Mars dust** is an analytic climate fit, not a climate database. The **Martian heat capacity** used for water
   extraction is the lunar regolith's.
 - **Masses and costs** are concept-study-level assumptions; only delivery to the surface is counted. **Ice maps**

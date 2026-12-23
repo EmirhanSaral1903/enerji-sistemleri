@@ -58,38 +58,43 @@ My first, purely physical version made shadowed craters far too warm (+60 K on t
 walls are lit, while at the pole only their upper parts are. I added a single coefficient for that, which came out
 at about a third of the physical value.
 
+**Fix 3: which walls are really lit.** That coefficient treated every wall alike, so the coldest craters came out too
+warm. LRO has measured how often each spot on the poles sees the Sun, so I now weight each wall by its own measured
+sunlight. Mean error in permanent shadow fell from 34 K to 28 K, and it's 52 K on flat ground. The price was tiny: on
+ordinary points the annual-mean error went from 22.4 K to 22.6 K.
+
 ## Not fooling myself
 
 One adjustable coefficient is enough to overfit, so I split the data:
-- I chose the coefficient on **80 points** (one random seed).
-- I reported results on **119 different points** that never saw it.
+- I chose the coefficient on **140 points**: 80 random ones and 60 in permanent shadow.
+- I reported results on **179 different points** that never saw it: 119 random and 60 in permanent shadow.
 - Diviner stores the peak clipped at 255 K, so I clipped the model the same way before comparing.
 
 | Model | Annual mean: MAE / bias | Annual peak: MAE / bias |
 |---|---|---|
 | Flat ground | 29 K / −20 K | 43 K / −23 K |
 | + slope | 25 K / −2 K | 33 K / +10 K |
-| + terrain radiation | **22 K / +7 K** | **31 K / +14 K** |
+| + terrain radiation | **23 K / +8 K** | **31 K / +13 K** |
+
+The table covers the 119 random points.
 
 ![Model vs Diviner](img/03-validation.png)
 
 ## Where it's still wrong
 
-- **Permanent shadow.** It's still the weak spot: about 35 K error on the annual mean. The 240 m elevation model
-  can't resolve small-scale shadows, and one coefficient is a crude stand-in for walls shading themselves.
-- **Sunlit ridges can run warm.** At the famous "connecting ridge" near Shackleton crater, the model says 114 K and
+- **Permanent shadow.** It's still the weak spot: about 28 K error on the annual mean and 87 K on the peak. The 240 m
+  elevation model can't resolve small-scale shadows, and one coefficient is still a crude stand-in for real walls.
+- **Sunlit ridges can run warm.** At the famous "connecting ridge" near Shackleton crater, the model says 115 K and
   Diviner 92 K. My best guess is that a 480 m Diviner cell averages the lit crest with shaded slopes, while the model
   sees one point. I also tested whether using the horizon from the top of a 10 m mast instead of the ground was to
   blame; it explained only 2 K of the gap.
-- **Slope and terrain radiation apply only to the site analysis.** The year-long mission simulation still uses flat
-  ground.
 
 ## What I took away
 
 1. **Compare with measurements early.** The flat-ground assumption looked harmless and was off by 20 K on average.
    I'd never have found it by checking the model against itself.
-2. **Every fitted parameter needs a held-out test.** With one coefficient and 80 points it's easy to get a pretty
-   number. The 119 untouched points are the number I trust.
+2. **Every fitted parameter needs a held-out test.** With one coefficient it's easy to get a pretty number. The untouched
+   points are the number I trust.
 3. **Show the errors in the product.** The app has a "Model validation" chart showing the old model, the new model
    and the spot you picked against Diviner. That makes users trust the other numbers more, not less.
 
@@ -106,7 +111,7 @@ MOLA and NASA SWIM. The method and all the validation tests are documented in
 
 **Reddit (r/space, r/Moon, r/dataisbeautiful), title:**
 > I built a 3D tool for siting solar power on the Moon and checked its temperature model against NASA's Diviner
-> measurements: error went from 29 K to 22 K, and here's where it's still wrong [OC]
+> measurements: error went from 29 K to 23 K, and here's where it's still wrong [OC]
 
 **Hacker News:**
 > Show HN: Moon & Mars Energy Atlas – solar siting on real NASA terrain, validated against LRO Diviner
@@ -117,8 +122,8 @@ MOLA and NASA SWIM. The method and all the validation tests are documented in
 >
 > The part I'm proudest of isn't a feature, it's a test. I compared my lunar ground temperature model with LRO
 > Diviner measurements at 119 random polar points. The original model assumed flat ground and ran 20 K cold. Adding
-> slope and radiation from sunlit crater walls cut the mean error from 29 K to 22 K, on points held out from the one
-> coefficient I fitted. It's still weak in permanently shadowed craters (~35 K), and the app says so.
+> slope and radiation from sunlit crater walls cut the mean error from 29 K to 23 K, on points held out from the one
+> coefficient I fitted. It's still weak in permanently shadowed craters (~28 K), and the app says so.
 >
 > Live demo and write-up: https://emirhansaral1903.github.io/enerji-sistemleri/?lang=en
 > #space #NASA #moon #dataviz #react #threejs

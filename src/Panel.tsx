@@ -175,6 +175,8 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
           elevationM={elevation}
           measuredVis={measuredVis}
           horizon={horizon}
+          groundHorizon={groundHorizon}
+          slope={slope}
           earth={earth}
           data={data}
           target={target}
@@ -619,6 +621,8 @@ export function AnalysisPanel({ body, pick, opts, setOpts, onClose, data, onPick
         lon={pick.lon}
         opts={opts}
         horizon={horizon}
+        groundHorizon={groundHorizon}
+        slope={slope}
         horizonDeg={-res.horizonDipDeg}
         elevationM={opts.heightM}
         res={res}

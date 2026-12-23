@@ -27,6 +27,8 @@ interface Props {
   elevationM: number | null
   measuredVis: number | null
   horizon: HorizonProfile | null
+  groundHorizon: HorizonProfile | null
+  slope: { slopeRad: number; aspectRad: number } | null
   earth: EarthVisibility | null
   data: NasaData | null
   /** Ay: ışınla ulaşılan en yakın buz */
@@ -160,6 +162,8 @@ async function buildReport(p: Props): Promise<Report> {
       efficiency: opts.efficiency,
       thermalFactor: 1 - res.thermalLoss,
       horizon: p.horizon,
+      groundHorizon: p.groundHorizon,
+      slope: p.slope,
       horizonDeg: -res.horizonDipDeg,
       elevationM: opts.heightM,
       dust: opts.dust,
@@ -281,8 +285,8 @@ async function buildReport(p: Props): Promise<Report> {
         ? tt('Veri: MGS MOLA yükseklik, NASA SWIM 2.0 buz tutarlılığı (Morgan vd. 2021); toz iklimi rover ölçümlerine uydurulmuş analitik model.', 'Data: MGS MOLA elevation, NASA SWIM 2.0 ice consistency (Morgan et al. 2021); dust climate is an analytic fit to rover measurements.')
         : tt('Veri: LRO LOLA yükseklik ve güneş görünürlüğü (Mazarico vd. 2011), LRO Diviner buz kararlılığı (Paige vd. 2010); sıcaklık Hayne vd. 2017 regolit modeli.', 'Data: LRO LOLA elevation and sun visibility (Mazarico et al. 2011), LRO Diviner ice stability (Paige et al. 2010); temperature from the Hayne et al. 2017 regolith model.'),
       tt(
-        'Birimler metrik (SI): sıcaklık °C, güç kW, enerji kWh, kütle t (1000 kg), para ABD doları. Takvim UTC; "ay ay" grafiği Dünya takvim aylarıdır. Ay kutuplarında zemin sıcaklığı modeli, 119 bağımsız noktada Diviner ölçümüyle karşılaştırıldı (yıllık ortalamada ortalama mutlak fark ~22 K).',
-        'Units are metric (SI): temperature °C, power kW, energy kWh, mass t (1000 kg), money US dollars. Calendar in UTC; the "monthly" chart uses Earth calendar months. At the lunar poles the ground temperature model was compared with Diviner at 119 independent points (mean absolute error ~22 K for the annual mean).',
+        'Birimler metrik (SI): sıcaklık °C, güç kW, enerji kWh, kütle t (1000 kg), para ABD doları. Takvim UTC; "ay ay" grafiği Dünya takvim aylarıdır. Ay kutuplarında zemin sıcaklığı modeli, 119 bağımsız noktada Diviner ölçümüyle karşılaştırıldı (yıllık ortalamada ortalama mutlak fark ~23 K).',
+        'Units are metric (SI): temperature °C, power kW, energy kWh, mass t (1000 kg), money US dollars. Calendar in UTC; the "monthly" chart uses Earth calendar months. At the lunar poles the ground temperature model was compared with Diviner at 119 independent points (mean absolute error ~23 K for the annual mean).',
       ),
       tt('Kütle ve maliyetler kaba varsayımlardır; yalnızca Dünya’dan yüzeye taşıma sayılır. Buz haritaları buzun nerede bulunabileceğini gösterir, miktarını değil.', 'Masses and costs are rough assumptions; only delivery from Earth to the surface is counted. Ice maps show where ice may be, not how much.'),
     ],

@@ -12,6 +12,8 @@ interface Stat {
 interface Validation {
   n: number
   stats: Record<'yatay' | 'egim' | 'egimArazi', { max: Stat; avg: Stat }>
+  /** LRO'nun hiç güneş ölçmediği (kalıcı gölge) ayrı noktalar */
+  shadow?: { n: number; stats: Validation['stats'] }
   /** [enlem, boylam, ölçülen en yüksek, ölçülen ort., yatay en yüksek, yatay ort., yeni en yüksek, yeni ort.] */
   points: number[][]
 }
@@ -128,10 +130,16 @@ export function ValidationBlock({ data, lat, lon }: { data: NasaData | null; lat
               })}
             </tbody>
           </table>
+          {v.shadow && (
+            <p className="valid-here">
+              {tt(`Kalıcı gölgedeki ${v.shadow.n} ayrı noktada ort. mutlak fark`, `Mean abs. error at ${v.shadow.n} separate permanently shadowed points`)}:{' '}
+              <b>{fmt(v.shadow.stats.egimArazi[kind].mae)} K</b> ({tt('yatay zeminde', 'flat ground')} {fmt(v.shadow.stats.yatay[kind].mae)} K)
+            </p>
+          )}
           <p className="muted">
             {tt(
-              `İki kutupta 85°–89,7° arasından rastgele seçilen ${v.n} noktada model, LOLA arazisinden hesaplanan ufuk ve zemin eğimiyle iki yıl saat saat çalıştırıldı ve Diviner Kutup Kaynak Ürünü'nün (Paige vd. 2010, ~480 m) yıllık ortalama ve en yüksek sıcaklığıyla karşılaştırıldı. Çevre arazi ışınımının tek katsayısı başka 80 noktada seçildi; bu noktalar onu hiç görmedi. Diviner'ın en yüksek sıcaklığı 255 K'de kırpılı olduğundan model de kırpıldı. Kalıcı gölgede hata büyür: 240 m arazi modeli küçük ölçekli gölgeleri ve duvarların kendi gölgesini tam çözemez.`,
-              `At ${v.n} random points between 85° and 89.7° at both poles the model was run hour by hour for two years with the horizon and ground slope from LOLA terrain, then compared with the annual mean and peak temperature of the Diviner Polar Resource Product (Paige et al. 2010, ~480 m). The single terrain-radiation coefficient was chosen on a different set of 80 points; these points never saw it. Diviner's peak temperature is clipped at 255 K, so the model is clipped too. Errors grow in permanent shadow: the 240 m terrain model cannot fully resolve small-scale shadows or walls shading themselves.`,
+              `İki kutupta 85°–89,7° arasından rastgele seçilen ${v.n} noktada model, LOLA arazisinden hesaplanan ufuk ve zemin eğimiyle iki yıl saat saat çalıştırıldı ve Diviner Kutup Kaynak Ürünü'nün (Paige vd. 2010, ~480 m) yıllık ortalama ve en yüksek sıcaklığıyla karşılaştırıldı. Çevre arazi ışınımının tek katsayısı başka 140 noktada seçildi; bu noktalar onu hiç görmedi. Diviner'ın en yüksek sıcaklığı 255 K'de kırpılı olduğundan model de kırpıldı. Kalıcı gölgede hata büyür: 240 m arazi modeli küçük ölçekli gölgeleri tam çözemez.`,
+              `At ${v.n} random points between 85° and 89.7° at both poles the model was run hour by hour for two years with the horizon and ground slope from LOLA terrain, then compared with the annual mean and peak temperature of the Diviner Polar Resource Product (Paige et al. 2010, ~480 m). The single terrain-radiation coefficient was chosen on a different set of 140 points; these points never saw it. Diviner's peak temperature is clipped at 255 K, so the model is clipped too. Errors grow in permanent shadow: the 240 m terrain model cannot fully resolve small-scale shadows.`,
             )}
           </p>
         </>

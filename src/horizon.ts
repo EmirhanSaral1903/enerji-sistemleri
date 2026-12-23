@@ -10,6 +10,8 @@ import type { NasaData } from './data'
  */
 
 export const AZ_STEPS = 720 // 0,5° çözünürlük
+/** Çevre arazi ışınımının toplandığı azimut dilimi sayısı (10°) */
+export const TERRAIN_BINS = 36
 
 export interface HorizonProfile {
   /** Azimut 0..360 (kuzeyden saat yönünde, doğu = 90°), derece cinsinden ufuk açısı */
@@ -17,6 +19,11 @@ export interface HorizonProfile {
   /** Yön başına haritanın kenarına ulaşıldı mı (ufuk eksik hesaplanmış olabilir) */
   truncatedFraction: number
   observerElevM: number
+  /**
+   * Yalnızca zemin profili (ground): azimut dilimi başına, zeminden görünen arazinin görüş faktörü × o arazinin
+   * LRO ile ölçülmüş güneş görme oranı. Karanlık duvarlar ısıtmaz, güneşli duvarlar ısıtır.
+   */
+  litView?: Float32Array
 }
 
 const DEG = Math.PI / 180
@@ -108,6 +115,13 @@ export function computeHorizon(d: NasaData, lat: number, lon: number, mastM: num
   const angles = new Float32Array(AZ_STEPS)
   const maxSteps = 700 // ~168 km
   let truncated = 0
+  const litView = ground ? new Float32Array(TERRAIN_BINS) : undefined
+  const im = d.meta.moonIllum
+  const illumAt = (line: number, samp: number) => {
+    const l = Math.round(im.centerPix + ((line - g.c) * g.px) / im.pixelM)
+    const s = Math.round(im.centerPix + ((samp - g.c) * g.px) / im.pixelM)
+    return l < 0 || s < 0 || l >= im.size || s >= im.size ? 0 : d.illum[g.pole][l * im.size + s] / 250
+  }
 
   for (let k = 0; k < AZ_STEPS; k++) {
     const A = (k / AZ_STEPS) * 2 * Math.PI
@@ -124,14 +138,22 @@ export function computeHorizon(d: NasaData, lat: number, lon: number, mastM: num
       const dist = step * g.px
       const h = bilinear(g, line, samp) - (dist * dist) / (2 * R)
       const t = (h - hObs) / dist
-      if (t > best) best = t
+      if (t > best) {
+        // Bu adımda görünen arazi şeridinin görüş faktörü: sin²h farkı (tan h = t)
+        if (litView && t > 0) {
+          const lo = Math.max(0, best)
+          litView[Math.floor((k * TERRAIN_BINS) / AZ_STEPS)] +=
+            (((t * t) / (1 + t * t) - (lo * lo) / (1 + lo * lo)) * illumAt(line, samp)) / AZ_STEPS
+        }
+        best = t
+      }
       if (i === maxSteps) hitEdge = false
     }
     if (hitEdge) truncated++
     angles[k] = best === -Infinity ? 0 : Math.atan(best) / DEG
   }
 
-  return { angles, truncatedFraction: truncated / AZ_STEPS, observerElevM }
+  return { angles, truncatedFraction: truncated / AZ_STEPS, observerElevM, ...(litView ? { litView } : {}) }
 }
 
 /** Azimuttaki (radyan, kuzeyden saat yönünde) ufuk açısı, radyan; doğrusal enterpolasyon */

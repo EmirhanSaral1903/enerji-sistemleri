@@ -45,7 +45,7 @@ LRO Diviner measurements.
   Earth visibility and reachable ice, human Mars landing candidates scored on ice, sunlight and terrain.
 - Earth visibility and communication blackouts from the lunar poles, lunar eclipses included.
 - Side-by-side comparison (CSV / PNG), a one-page **mission report** (PNG / PDF, drawn in the browser), shareable links,
-  a guided tour, works offline (PWA). Turkish and English.
+  a guided tour, works offline (PWA) and on phones. Turkish and English.
 
 | | |
 |---|---|
@@ -66,7 +66,9 @@ push). Highlights:
   |---|---|---|
   | Flat ground (old) | 29 K / −20 K | 43 K / −23 K |
   | + slope | 25 K / −2 K | 33 K / +10 K |
-  | + radiation from surrounding terrain (current) | **22 K / +7 K** | **31 K / +14 K** |
+  | + radiation from surrounding terrain (current) | **23 K / +8 K** | **31 K / +13 K** |
+
+  In 60 separate permanently shadowed points the annual-mean error drops from 52 K (flat ground) to 28 K.
 
   ![Validation chart](docs/img/03-validation.png)
 - **Mars:** the 2018 storm cuts modelled output to 5.7% of pre-storm (Opportunity measured 3.4%); hourly temperatures
@@ -112,8 +114,8 @@ Full links are in the [Turkish README](README.md#veri-kaynakları-kamu-malı).
 
 - Masses and costs are rough, concept-study-level assumptions; only delivery to the surface is counted.
 - Ice maps show where ice can be stable, not how much there is.
-- In permanently shadowed craters the temperature error is still large (~35 K on the annual mean): the 240 m terrain
-  model cannot resolve small shadows or crater walls shading themselves.
+- In permanently shadowed craters the temperature error is still large (~28 K on the annual mean, ~87 K on the peak):
+  the 240 m terrain model cannot resolve small-scale shadows.
 - The Mars dust climate is an analytic fit, not a climate database.
 
 ## License

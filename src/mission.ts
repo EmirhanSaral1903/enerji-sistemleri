@@ -1,5 +1,6 @@
 import type { BodyId } from './bodies'
 import { marsSubsolar, moonGeometry, sunAltAz } from './ephemeris'
+import { groundFluxModel } from './ground'
 import { horizonAt, type HorizonProfile } from './horizon'
 import { marsDustTau, panelThermal, type PanelType } from './solar'
 import { heaterWPerM2, initialTempK, marsAtmIR, Regolith } from './thermal'
@@ -26,6 +27,9 @@ export interface MissionInput {
   thermalFactor: number
   /** Ay kutupları: arazi ufku profili */
   horizon?: HorizonProfile | null
+  /** Ay kutupları: zeminin kendi ufku ve eğimi; verilirse zemin sıcaklığı analiz panelindeki modelle hesaplanır */
+  groundHorizon?: HorizonProfile | null
+  slope?: { slopeRad: number; aspectRad: number } | null
   /** Profil yoksa her yönde aynı ufuk açısı (derece, LRO'ya kalibre ya da zirve etkisi) */
   horizonDeg?: number
   /** Mars: rakım (m) ve toz modeli */
@@ -121,6 +125,8 @@ export function simulateMission(m: MissionInput): MissionResult {
   let longestDark: MissionResult['longestDark'] = null
   const altScale = Math.exp(-(m.elevationM ?? 0) / 11100)
 
+  const ground = m.body === 'moon' && m.groundHorizon ? groundFluxModel({ horizon: m.groundHorizon, slope: m.slope, terrainIR: true }) : null
+
   const closeDark = () => {
     if (dark <= 0) return
     darkSpells++
@@ -185,7 +191,11 @@ export function simulateMission(m: MissionInput): MissionResult {
         horiz *= eclipse
       }
     }
-    const ir = m.body === 'mars' ? marsAtmIR(flux, m.lat, sun.lat * DEG) : 0
+    let ir = m.body === 'mars' ? marsAtmIR(flux, m.lat, sun.lat * DEG) : 0
+    if (ground) {
+      horiz = ground.direct(flux, el * DEG, az * DEG) * eclipse
+      ir = ground.terrain(flux, el * DEG, az * DEG) * eclipse
+    }
     return { incident, horiz, eclipse, lostToEclipse, tau, ir }
   }
 

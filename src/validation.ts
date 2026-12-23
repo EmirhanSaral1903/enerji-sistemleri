@@ -2,7 +2,7 @@
 // Diviner Kutup Kaynak Ürünü (Paige vd. 2010) her ~480 m hücre için yıllık en yüksek ve ortalama yüzey sıcaklığını
 // verir. Model aynı noktada LOLA arazisinden hesaplanan ufuk profili ve (isteğe bağlı) zemin eğimiyle bir yıl saat saat
 // çalıştırılır; fark, modelin ne kadar güvenilir olduğunu gösterir.
-import { sampleIce, type NasaData } from './data'
+import { sampleIce, sampleIllumination, type NasaData } from './data'
 import { computeHorizon, surfaceSlope } from './horizon'
 import { simulate } from './solar'
 
@@ -97,4 +97,11 @@ export function samplePoints(count: number, seed = 7): { lat: number; lon: numbe
     out.push({ lat: i % 2 ? 90 - r : -90 + r, lon })
   }
   return out
+}
+
+/** LRO'ya göre güneşi hiç görmeyen (kalıcı gölge) rastgele noktalar; seçim Diviner'a bakmadan yapılır */
+export function sampleShadowPoints(d: NasaData, count: number, seed: number): { lat: number; lon: number }[] {
+  return samplePoints(count * 50, seed)
+    .filter((p) => sampleIllumination(d, p.lat, p.lon) === 0)
+    .slice(0, count)
 }

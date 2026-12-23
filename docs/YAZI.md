@@ -59,38 +59,43 @@ dönük duvarlar katkı veriyor ve güneş kutbun çevresinde döndükçe bu duv
 aydınlandığını varsayıyordu, oysa kutupta yalnızca üst kısımları aydınlanıyor. Bunun için tek bir katsayı ekledim;
 fiziksel değerin yaklaşık üçte biri çıktı.
 
+**Düzeltme 3: hangi duvar gerçekten güneş alıyor.** Bu katsayı bütün duvarları aynı sayıyordu, bu yüzden en soğuk
+kraterler fazla sıcak çıkıyordu. LRO kutuplarda her noktanın güneşi ne sıklıkta gördüğünü ölçtü; artık her duvarı kendi
+ölçülmüş güneşiyle ağırlıklandırıyorum. Kalıcı gölgede ortalama hata 34 K'den 28 K'ye indi (yatay zeminde 52 K). Bedeli
+çok küçük: sıradan noktalarda yıllık ortalama hatası 22,4 K'den 22,6 K'ye çıktı.
+
 ## Kendimi kandırmamak için
 
 Ayarlanabilir tek bir katsayı bile aşırı uydurmaya yeter. Bu yüzden veriyi ikiye ayırdım:
-- Katsayıyı **80 noktada** seçtim (bir rastgele tohumla).
-- Sonuçları, bu katsayıyı hiç görmemiş **119 farklı noktada** raporladım.
+- Katsayıyı **140 noktada** seçtim: 80'i rastgele, 60'ı kalıcı gölgede.
+- Sonuçları, bu katsayıyı hiç görmemiş **179 farklı noktada** raporladım: 119'u rastgele, 60'ı kalıcı gölgede.
 - Diviner en yüksek sıcaklığı 255 K'de kırpılmış saklıyor; karşılaştırmadan önce modeli de aynı şekilde kırptım.
 
 | Model | Yıllık ortalama: ort. mutlak hata / sistematik fark | Yıllık en yüksek: ort. mutlak hata / sistematik fark |
 |---|---|---|
 | Yatay zemin | 29 K / −20 K | 43 K / −23 K |
 | + eğim | 25 K / −2 K | 33 K / +10 K |
-| + arazi ışınımı | **22 K / +7 K** | **31 K / +14 K** |
+| + arazi ışınımı | **23 K / +8 K** | **31 K / +13 K** |
+
+Tablo 119 rastgele noktayı kapsıyor.
 
 ![Model ve Diviner](img/03-validation.png)
 
 ## Hâlâ nerede yanlış
 
-- **Kalıcı gölge.** Hâlâ zayıf nokta: yıllık ortalamada ~35 K hata. 240 m'lik yükseklik modeli küçük ölçekli
-  gölgeleri çözemiyor; duvarların kendi gölgesi için tek bir katsayı kaba bir yaklaşım.
-- **Güneşli sırtlar sıcak çıkabiliyor.** Shackleton krateri yakınındaki ünlü "connecting ridge"de model 114 K,
+- **Kalıcı gölge.** Hâlâ zayıf nokta: yıllık ortalamada ~28 K, en yüksek sıcaklıkta ~87 K hata. 240 m'lik yükseklik
+  modeli küçük ölçekli gölgeleri çözemiyor; gerçek duvarlar için tek bir katsayı hâlâ kaba bir yaklaşım.
+- **Güneşli sırtlar sıcak çıkabiliyor.** Shackleton krateri yakınındaki ünlü "connecting ridge"de model 115 K,
   Diviner 92 K diyor. En iyi tahminim: 480 m'lik Diviner hücresi aydınlık tepeyi gölgedeki yamaçlarla ortalıyor,
   model ise tek bir noktaya bakıyor. Ufku zeminden değil 10 m'lik direğin tepesinden almanın suçlu olup olmadığını da
   test ettim; farkın yalnızca 2 K'ini açıkladı.
-- **Eğim ve arazi ışınımı yalnızca bölge analizinde kullanılıyor.** Bir yıllık görev simülasyonu zemini hâlâ yatay
-  kabul ediyor.
 
 ## Çıkardığım dersler
 
 1. **Ölçümle erken karşılaştırın.** Yatay zemin varsayımı zararsız görünüyordu ama ortalama 20 K saptırıyordu.
    Modeli yalnızca kendisiyle test ederek bunu hiç bulamazdım.
-2. **Uydurulan her parametreye ayrılmış bir test gerekir.** Tek katsayı ve 80 noktayla güzel bir sayı elde etmek
-   kolay. Benim güvendiğim sayı, katsayıyı hiç görmemiş 119 noktadaki sayı.
+2. **Uydurulan her parametreye ayrılmış bir test gerekir.** Tek katsayıyla güzel bir sayı elde etmek kolay. Benim
+   güvendiğim sayı, katsayıyı hiç görmemiş noktalardaki sayı.
 3. **Hataları üründe gösterin.** Uygulamada bir "Model doğrulaması" grafiği var: eski modeli, yeni modeli ve
    seçtiğiniz noktayı Diviner'a karşı gösteriyor. Bu, kullanıcının diğer sayılara güvenini azaltmıyor, artırıyor.
 
@@ -109,8 +114,8 @@ MGS MOLA ve NASA SWIM. Yöntem ve tüm doğrulama testleri [docs/METHOD.md](METH
 >
 > En gurur duyduğum kısım bir özellik değil, bir test. Ay zemin sıcaklığı modelimi 119 rastgele kutup noktasında
 > LRO Diviner ölçümleriyle karşılaştırdım. İlk model zemini yatay kabul ediyordu ve 20 K soğuk kalıyordu. Eğimi ve
-> güneşli krater duvarlarından gelen ışınımı ekleyince ortalama hata 29 K'den 22 K'ye indi; bu sonuç, uydurduğum tek
-> katsayıyı hiç görmemiş noktalarda. Kalıcı gölgeli kraterlerde hâlâ zayıf (~35 K) ve uygulama bunu açıkça söylüyor.
+> güneşli krater duvarlarından gelen ışınımı ekleyince ortalama hata 29 K'den 23 K'ye indi; bu sonuç, uydurduğum tek
+> katsayıyı hiç görmemiş noktalarda. Kalıcı gölgeli kraterlerde hâlâ zayıf (~28 K) ve uygulama bunu açıkça söylüyor.
 >
 > Canlı demo ve yazı: https://emirhansaral1903.github.io/enerji-sistemleri/
 > #uzay #NASA #Ay #veribilimi #react #threejs

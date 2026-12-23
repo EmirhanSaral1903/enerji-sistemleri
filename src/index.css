@@ -128,10 +128,13 @@ button, select, input { font: inherit; }
   .toolbar::-webkit-scrollbar { display: none; }
   .toolbar button, .toolbar select { flex: 0 0 auto; padding: 7px 10px; font-size: 13px; }
   .toolbar select { max-width: 150px; }
-  .panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 52vh; border-radius: 16px 16px 0 0;
-    padding: 14px 14px 28px; border-bottom: none; }
+  .panel, .panel.compare-panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; height: var(--sheet-h, 52vh); max-height: none;
+    border-radius: 16px 16px 0 0; padding: 26px 14px calc(28px + env(safe-area-inset-bottom)); border-bottom: none;
+    overscroll-behavior: contain; transition: height .22s ease-out; }
+  .panel .close { top: 18px; width: 40px; height: 40px; right: 4px; }
+  .panel button, .panel select { min-height: 36px; }
   .panel h2 { font-size: 17px; }
-  .hint { bottom: auto; top: 104px; font-size: 12px; max-width: 92vw; text-align: center; border-radius: 12px; }
+  .hint { bottom: auto; top: 104px; font-size: 12px; width: max-content; max-width: 92vw; text-align: center; border-radius: 12px; }
   .legend { left: 8px; right: 8px; width: auto; bottom: auto; top: 104px; padding: 8px; }
   .legend-note { display: none; }
   .credits { display: none; }
@@ -260,3 +263,30 @@ table.compare td.best { color: #7ff0b0; font-weight: 700; }
 .valid-table td:first-child { text-align: left; font-family: inherit; }
 .valid-table tr.best td { color: #ffcc4d; }
 .valid-here { font-size: 12px; color: #cfd4e4; margin: 4px 0; } .valid-here b { color: #7ff0b0; }
+
+/* Telefonda alt panelin tutamacı */
+.sheet-handle { display: none; }
+@media (max-width: 760px) {
+  .sheet-handle { display: block; position: absolute; left: 0; right: 0; bottom: calc(var(--sheet-h, 52vh) - 26px); height: 34px;
+    z-index: 5; background: linear-gradient(transparent 9px, rgba(14,17,30,.96) 9px 26px, transparent); border: none; padding: 0; cursor: grab; touch-action: none; transition: bottom .22s ease-out; }
+  .sheet-handle::before { content: ''; position: absolute; top: 16px; left: 50%; width: 44px; height: 5px; margin-left: -22px;
+    border-radius: 3px; background: #5a6488; }
+  .sheet-handle:focus-visible { outline: none; }
+  .sheet-handle:focus-visible::before { background: #ffcc4d; }
+  .sheet-drag .panel, .sheet-drag .sheet-handle { transition: none; }
+  .report-backdrop { padding: 0; }
+  .report-box { height: 100%; border-radius: 0; border: none; }
+  .report-page { flex: 1; padding: 8px; }
+}
+.compare-add + .compare-add { margin-left: 8px; }
+/* Telefonda üst bilgi kutuları üst üste binmesin */
+@media (max-width: 760px) {
+  .app:not(.has-panel) .hint { top: auto; bottom: 24px; }
+  .app.has-panel:has(.legend) .hint, .app:has(.timebar) .legend { display: none; }
+  .legend.second { top: 172px; bottom: auto; }
+}
+/* Masaüstünde açık panel araç çubuğunun düğmelerini örtmesin */
+@media (min-width: 761px) { .app.has-panel .topbar { right: 410px; padding-right: 0; row-gap: 14px; }
+  .app.has-panel .toolbar { order: 4; width: 100%; }
+  .app.has-panel .toolbar select { max-width: 240px; }
+  .app.has-panel .hint { left: calc((100vw - 400px) / 2); max-width: calc(100vw - 440px); width: max-content; } }

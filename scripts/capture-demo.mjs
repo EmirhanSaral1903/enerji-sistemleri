@@ -15,6 +15,15 @@ const OUT = join(process.cwd(), 'docs')
 mkdirSync(join(OUT, 'img'), { recursive: true })
 
 const server = spawn(`npx vite preview --port ${PORT} --strictPort`, { shell: true, stdio: 'ignore' })
+// Windows'ta kabuğu öldürmek vite'ı durdurmaz; süreç ağacını kapat. Betik hata verirse de sunucu açık kalmaz.
+let stopped = false
+function stopServer() {
+  if (stopped) return
+  stopped = true
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(server.pid), '/T', '/F'])
+  else server.kill()
+}
+process.on('exit', stopServer)
 for (let i = 0; i < 60; i++) {
   try {
     if ((await fetch(BASE)).ok) break
@@ -75,7 +84,7 @@ await panelTo(/Polar illumination map/)
 await shot('02-site-analysis')
 
 await page.locator('.valid > .link').click()
-await page.locator('.valid-here').waitFor({ timeout: T })
+await page.locator('.valid-here').first().waitFor({ timeout: T })
 await page.locator('.valid').scrollIntoViewIfNeeded()
 await page.waitForTimeout(500)
 await shot('03-validation', 2800)
@@ -99,9 +108,7 @@ await idle()
 await shot('06-mars-landing-ice', 2800)
 
 await browser.close()
-// Windows'ta kabuğu öldürmek vite'ı durdurmaz; süreç ağacını kapat
-if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(server.pid), '/T', '/F'])
-else server.kill()
+stopServer()
 
 // GIF: genişliği 800 piksele indir, her kare kendi 256 renklik paletiyle
 const W = 800

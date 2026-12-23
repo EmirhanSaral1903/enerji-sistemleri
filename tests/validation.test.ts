@@ -2,20 +2,17 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { loadTestData } from './loadData'
-import { checkTemperature, errorStats, samplePoints, VARIANTS, type TempCheck } from '../src/validation'
+import { checkTemperature, errorStats, samplePoints, sampleShadowPoints, VARIANTS, type TempCheck } from '../src/validation'
 
-// Kalibrasyon (arazi ışınımı katsayısı) seed 7 ile seçilen 80 noktada yapıldı; burada bağımsız seed 12345 kullanılır.
+// Kalibrasyon (arazi ışınımı katsayısı) seed 7 (80 nokta) ve seed 101 (60 kalıcı gölge noktası) ile yapıldı; burada
+// bağımsız noktalar kullanılır.
 const HOLDOUT_SEED = 12345
+const SHADOW_SEED = 2024
 
-function run(count: number): TempCheck[] {
-  const d = loadTestData()
-  const rows: TempCheck[] = []
-  for (const p of samplePoints(count, HOLDOUT_SEED)) {
-    const c = checkTemperature(d, p.lat, p.lon)
-    if (c) rows.push(c)
-  }
-  return rows
-}
+const check = (pts: { lat: number; lon: number }[]) =>
+  pts.map((p) => checkTemperature(loadTestData(), p.lat, p.lon)).filter((c): c is TempCheck => c !== null)
+const run = (count: number) => check(samplePoints(count, HOLDOUT_SEED))
+const runShadow = (count: number) => check(sampleShadowPoints(loadTestData(), count, SHADOW_SEED))
 
 const stats = (rows: TempCheck[]) =>
   Object.fromEntries(
@@ -39,23 +36,32 @@ describe('Diviner ile sıcaklık doğrulaması', () => {
     expect(s.egimArazi.avg.mae).toBeLessThan(30)
   }, 120_000)
 
+  it('kalıcı gölgede arazi ışınımı yıllık ortalama hatasını azaltır', () => {
+    const s = stats(runShadow(20))
+    expect(s.egimArazi.avg.mae).toBeLessThan(s.yatay.avg.mae)
+  }, 120_000)
+
   // Uygulamadaki doğrulama grafiği için: WRITE_VALIDATION=1 npx vitest run tests/validation.test.ts
   it.runIf(process.env.WRITE_VALIDATION === '1')('public/data/validation.json yazılır', () => {
     const rows = run(120)
+    const shadow = runShadow(60)
     const r1 = (x: number) => Math.round(x * 10) / 10
-    const out = {
-      source: 'LRO Diviner Polar Resource Product (Paige et al. 2010)',
-      seed: HOLDOUT_SEED,
-      n: rows.length,
-      stats: Object.fromEntries(
-        Object.entries(stats(rows)).map(([k, v]) => [
+    const round = (st: ReturnType<typeof stats>) =>
+      Object.fromEntries(
+        Object.entries(st).map(([k, v]) => [
           k,
           {
             max: { bias: r1(v.max.bias), mae: r1(v.max.mae), rmse: r1(v.max.rmse) },
             avg: { bias: r1(v.avg.bias), mae: r1(v.avg.mae), rmse: r1(v.avg.rmse) },
           },
         ]),
-      ),
+      )
+    const out = {
+      source: 'LRO Diviner Polar Resource Product (Paige et al. 2010)',
+      seed: HOLDOUT_SEED,
+      n: rows.length,
+      stats: round(stats(rows)),
+      shadow: { n: shadow.length, stats: round(stats(shadow)) },
       // [enlem, boylam, ölçülen en yüksek, ölçülen ortalama, yatay en yüksek, yatay ortalama, yeni en yüksek, yeni ortalama]
       points: rows.map((r) => [
         Math.round(r.lat * 100) / 100,
@@ -69,6 +75,7 @@ describe('Diviner ile sıcaklık doğrulaması', () => {
       ]),
     }
     writeFileSync(join(__dirname, '..', 'public', 'data', 'validation.json'), JSON.stringify(out))
-    console.log(JSON.stringify(out.stats))
+    const dark = shadow.filter((r) => r.measMaxK < 110)
+    console.log('R', JSON.stringify(out.stats), JSON.stringify(out.shadow), 'Tmax<110', dark.length, JSON.stringify(round(stats(dark))))
   }, 600_000)
 })

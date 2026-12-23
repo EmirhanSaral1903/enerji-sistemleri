@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { SheetHandle, type SheetStop } from './MobileSheet'
 import { CameraControls, Stars } from '@react-three/drei'
 import { BODIES, type BodyId, type Preset } from './bodies'
 import { Planet } from './Planet'
@@ -110,18 +111,27 @@ const ptStr = (p: Pt) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`
  * Mobilde panel ekranın alt yarısını kaplar: görüntü yukarı kaydırılır ki odaklanan nokta görünür kalsın.
  * Projeksiyon üzerinden yapıldığı için tıklama (ışın izleme) doğru kalır.
  */
-function ViewShift({ active }: { active: boolean }) {
+function ViewShift({ stop }: { stop: SheetStop | null }) {
   const camera = useThree((s) => s.camera)
   const size = useThree((s) => s.size)
   useEffect(() => {
     const cam = camera as THREE.PerspectiveCamera
-    const shift = active && size.width < 760 ? Math.round(size.height * 0.24) : 0
+    // Tam açık panelde küre zaten görünmez; yarım konumdaki kaydırma korunur
+    const shift = stop && size.width <= 760 ? Math.round(stop === 'peek' ? 40 : size.height * 0.24) : 0
     if (shift) cam.setViewOffset(size.width, size.height, 0, shift, size.width, size.height)
     else cam.clearViewOffset()
     cam.updateProjectionMatrix()
-  }, [camera, size, active])
+  }, [camera, size, stop])
   return null
 }
+
+/** Dar ekranda gezegen yanlardan taşmasın: kamera uzaklığı en-boy oranına göre artar (yakın planlar hariç) */
+const fitDist = (factor: number) => {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight)
+  return factor >= 3 ? Math.max(factor, 2.75 / aspect) : factor
+}
+/** İpucu metinleri: dokunmatik ekranda tekerlek yok */
+const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 
 /** Genel görünüm: dar (dikey) ekranda iki gezegen de sığsın diye kamera geri çekilir */
 const homeView = (): [number, number, number, number, number, number] => {
@@ -369,7 +379,7 @@ export default function App() {
     }
     const b = BODIES[focus]
     const [x, y, z] = b.position
-    c.setLookAt(x, y + b.sceneRadius * 0.4, z + b.sceneRadius * 3.4, x, y, z, true)
+    c.setLookAt(x, y + b.sceneRadius * 0.4, z + b.sceneRadius * fitDist(3.4), x, y, z, true)
   }, [focus])
 
   /** Gezegeni noktayı kameraya çevirecek şekilde döndürür ve kamerayı o noktaya uçurur */
@@ -378,7 +388,7 @@ export default function App() {
     const phi = ((lon + 180) / 360) * 2 * Math.PI
     setRotTarget(-Math.atan2(-Math.cos(phi), Math.sin(phi)))
     const la = (lat * Math.PI) / 180
-    const dist = b.sceneRadius * distFactor
+    const dist = b.sceneRadius * fitDist(distFactor)
     const [x, y, z] = b.position
     controls.current?.setLookAt(x, y + Math.sin(la) * dist, z + Math.cos(la) * dist, x, y, z, true)
   }
@@ -661,9 +671,15 @@ export default function App() {
 
   const focusedBody = focus ? BODIES[focus] : null
   const pick = focus ? picks[focus] : null
+  const panelOpen = compareOpen || (!!focus && (beamMode || siteMode || artemisMode || !!pick))
+
+  // Telefonda yeni bir panel ya da nokta açılınca alt panel yarım konumda başlar
+  const [sheet, setSheet] = useState<SheetStop>('half')
+  const panelKey = `${focus}|${beamMode}|${siteMode}|${artemisMode}|${compareOpen}|${!!pick}`
+  useEffect(() => setSheet('half'), [panelKey])
 
   return (
-    <div className={tourStep !== null ? 'app touring' : 'app'}>
+    <div className={`app${tourStep !== null ? ' touring' : ''}${panelOpen ? ' has-panel' : ''}`}>
       <Canvas camera={{ position: homeView().slice(0, 3) as [number, number, number], fov: 45, near: 0.0005, far: 500 }} gl={{ logarithmicDepthBuffer: true }} dpr={[1, 2]} onCreated={(s) => { if (import.meta.env.DEV) (window as unknown as { __r3f: unknown }).__r3f = s }}>
         <color attach="background" args={['#03040a']} />
         <ambientLight intensity={sunPoint ? 0.07 : 0.22} />
@@ -715,7 +731,7 @@ export default function App() {
           ))}
         </Suspense>
         <LabelTracker refs={{ moon: moonLabel, mars: marsLabel }} />
-        <ViewShift active={!!focus && (beamMode || siteMode || artemisMode || !!pick)} />
+        <ViewShift stop={panelOpen ? sheet : null} />
         <CameraControls
           ref={controls}
           minDistance={focusedBody ? focusedBody.sceneRadius * 1.004 : 3}
@@ -954,7 +970,7 @@ export default function App() {
               ? tt('Verici kulesinin yerine tıkla', 'Click where the transmitter tower goes')
               : tt('Alıcının yerine tıkla', 'Click where the receiver goes')}{' '}
           ·{' '}
-          {tt('tekerlekle yüzeye kadar yakınlaşabilirsin', 'scroll to zoom down to the surface')}
+          {TOUCH ? tt('iki parmakla yüzeye kadar yakınlaşabilirsin', 'pinch to zoom down to the surface') : tt('tekerlekle yüzeye kadar yakınlaşabilirsin', 'scroll to zoom down to the surface')}
         </div>
       )}
       {focus && sunPoint && (
@@ -971,7 +987,7 @@ export default function App() {
         />
       )}
       {focus && siteMode && !sunPoint && <div className="hint">{tt('Hedefi değiştirmek için yüzeye ya da haritaya tıkla', 'Click the surface or the map to move the target')}</div>}
-      {focus && !beamMode && !siteMode && !artemisMode && !pick && !sunPoint && <div className="hint">{tt('Analiz için yüzeyde bir noktaya tıkla · sürükleyerek döndür · tekerlekle yakınlaş', 'Click a point on the surface to analyse it · drag to rotate · scroll to zoom')}</div>}
+      {focus && !beamMode && !siteMode && !artemisMode && !pick && !sunPoint && <div className="hint">{TOUCH ? tt('Analiz için yüzeyde bir noktaya dokun · sürükleyerek döndür · iki parmakla yakınlaş', 'Tap a point on the surface to analyse it · drag to rotate · pinch to zoom') : tt('Analiz için yüzeyde bir noktaya tıkla · sürükleyerek döndür · tekerlekle yakınlaş', 'Click a point on the surface to analyse it · drag to rotate · scroll to zoom')}</div>}
 
       {focusedBody && focus && beamMode && !compareOpen && (
         <BeamPanel
@@ -1060,6 +1076,7 @@ export default function App() {
           onOpenBeam={stationBeam}
         />
       )}
+      {panelOpen && <SheetHandle stop={sheet} onStop={setSheet} />}
     </div>
   )
 }

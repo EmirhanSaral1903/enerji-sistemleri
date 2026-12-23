@@ -7,6 +7,7 @@ import { planRoute, routeProfile } from '../src/pathfind'
 import { simulate, sizeSystem } from '../src/solar'
 import { simulateTraverse } from '../src/traverse'
 import { earthVisibility } from '../src/earth'
+import { surfaceSlope } from '../src/horizon'
 import { loadTestData } from './loadData'
 
 const d = loadTestData()
@@ -62,6 +63,23 @@ describe('görev takvimi', () => {
     const big = simulateMission({ ...m, panelAreaM2: size.panelAreaM2 * 2, storageKWh: size.storageKWh * 1.5 })
     expect(big.unmetH).toBe(0)
     expect(big.minSoc).toBeGreaterThan(0)
+  }, 30000)
+
+  test('eğimli zemin ve arazi ışınımıyla yıllık analiz ve görev takvimi aynı zemin sıcaklığını verir', () => {
+    const lat = -89.47
+    const lon = -138.04
+    const horizon = computeHorizon(d, lat, lon, 10)!
+    const groundHorizon = computeHorizon(d, lat, lon, 0, true)!
+    const slope = surfaceSlope(d, lat, lon)
+    const res = simulate('moon', lat, { panel: 'dikey', heightM: 10, tau: 0, efficiency: 0.3, horizonProfile: horizon, groundHorizonProfile: groundHorizon, years: 3, regolith: true, slope, terrainIR: true })
+    const mean = (over: Partial<MissionInput>) => {
+      const k = simulateMission(base({ lat, lon, panel: 'dikey', horizon, thermal: true, boxAreaM2: 10, ...over })).thermal!.surfK
+      return k.reduce((a, b) => a + b, 0) / k.length
+    }
+    const sloped = mean({ groundHorizon, slope })
+    expect(Math.abs(sloped - res.meanSurfK!)).toBeLessThan(8)
+    // Yatay zemin varsayımı bu sırtı belirgin biçimde soğuk gösterir
+    expect(sloped - mean({})).toBeGreaterThan(8)
   }, 30000)
 
   test('yıllık boyutlandırma ile görev takvimi aynı regolit modelini kullanır: ısıtıcı enerjisi uyuşur', () => {

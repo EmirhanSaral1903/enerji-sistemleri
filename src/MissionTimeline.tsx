@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import type { BodyId } from './bodies'
 import type { HorizonProfile } from './horizon'
 import { fmt, fmtHours, fmtMass, getLang, pct, tt } from './i18n'
-import { findLightestSystem, simulateMission } from './mission'
+import { findLightestSystem, simulateMission, type MissionInput } from './mission'
 import { run } from './workerClient'
 import type { SimOptions, SimResult, Sizing } from './solar'
 import { TimeChart } from './TimeChart'
@@ -14,6 +14,8 @@ interface Props {
   lon: number
   opts: SimOptions
   horizon: HorizonProfile | null
+  groundHorizon: HorizonProfile | null
+  slope: MissionInput['slope']
   /** Profil yoksa eşdeğer ufuk açısı (derece) */
   horizonDeg: number
   elevationM: number
@@ -54,6 +56,8 @@ export function MissionTimeline(p: Props) {
       efficiency: p.opts.efficiency,
       thermalFactor: 1 - p.res.thermalLoss,
       horizon: p.horizon,
+      groundHorizon: p.groundHorizon,
+      slope: p.slope,
       horizonDeg: p.horizonDeg,
       elevationM: p.elevationM,
       dust: p.opts.dust,
@@ -67,7 +71,7 @@ export function MissionTimeline(p: Props) {
       boxAreaM2: p.size.boxAreaM2 * Math.pow(scale, 2 / 3),
       stepH: isMars ? 0.5 : 1,
     }
-  }, [p.body, p.lat, p.lon, startMs, days, p.opts, p.res.thermalLoss, p.horizon, p.horizonDeg, p.elevationM, p.loadKW, p.size, storageKWh, scale, isMars, storm])
+  }, [p.body, p.lat, p.lon, startMs, days, p.opts, p.res.thermalLoss, p.horizon, p.groundHorizon, p.slope, p.horizonDeg, p.elevationM, p.loadKW, p.size, storageKWh, scale, isMars, storm])
   const result = useMemo(() => (base ? simulateMission({ ...base, panelAreaM2: base.panelAreaM2 * pScale }) : null), [base, pScale])
   // Kesinti varsa: bu takvimde kesintisiz çalışan en hafif panel + batarya bileşimi (yakıt hücresi kütlesiyle)
   const [fix, setFix] = useState<{ key: unknown; p: number; b: number; massKg: number } | 'none' | null>(null)

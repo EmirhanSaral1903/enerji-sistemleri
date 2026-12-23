@@ -233,3 +233,32 @@ test.describe('çevrimdışı çalışma', () => {
     await context.setOffline(false)
   })
 })
+
+test.describe('telefon görünümü', () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
+
+  test('alt panel tutamaçla küçülür, sürüklenerek tam açılır ve sayfa yana taşmaz', async ({ page }) => {
+    await page.goto('./?b=moon&p=-89.47,-138.04')
+    await ready(page)
+    await expect(panel(page)).toBeVisible()
+    const height = async () => Math.round((await panel(page).boundingBox())!.height)
+    await expect.poll(height).toBeGreaterThan(400)
+
+    const handle = page.locator('.sheet-handle')
+    await handle.tap()
+    await expect.poll(height).toBeLessThan(120)
+    await expect(handle).toHaveAttribute('aria-expanded', 'false')
+
+    // Tutamaç yukarı sürüklenince panel en yakın durağa (tam) oturur
+    const box = (await handle.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + 18)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2, 300, { steps: 4 })
+    await page.mouse.move(box.x + box.width / 2, 120, { steps: 4 })
+    await page.mouse.up()
+    await expect.poll(height).toBeGreaterThan(690)
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+  })
+})

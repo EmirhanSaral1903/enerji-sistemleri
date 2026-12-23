@@ -133,6 +133,8 @@ düzeltildiğini anlatan yazı: [docs/YAZI.md](docs/YAZI.md).
   iletişim (Ay) ve su buzu / yerinde üretim ile başa baş süresi. Rapor tarayıcıda çizilir, PNG ya da PDF olarak
   indirilir (sunucu ve ek kütüphane gerekmez). Rapor Türkçe ya da İngilizce çıkar; birimler metriktir (°C, kW, kWh, t),
   takvim UTC'dir.
+- **Telefon görünümü:** analiz panelleri alttan açılır; üstteki tutamaç sürüklenerek ya da dokunularak küçültülür,
+  yarım ya da tam açılır. Gezegen dar ekrana sığacak uzaklıktan gösterilir.
 - **Ölçümle doğrulanmış zemin sıcaklığı:** Ay kutuplarında saatlik regolit modeli artık zeminin eğimini (LOLA
   arazisinden, ~480 m ölçekte) ve çevredeki güneşli krater duvarlarının ışınımını hesaba katar. Model, iki kutupta
   rastgele seçilen 119 noktada LRO Diviner'ın ölçtüğü yıllık ortalama ve en yüksek sıcaklıkla karşılaştırıldı; analiz
@@ -142,10 +144,11 @@ düzeltildiğini anlatan yazı: [docs/YAZI.md](docs/YAZI.md).
   | --- | --- | --- |
   | Yatay zemin (eski) | 29 K / −20 K | 43 K / −23 K |
   | + eğim | 25 K / −2 K | 33 K / +10 K |
-  | + çevre arazi ışınımı (yeni) | **22 K / +7 K** | **31 K / +14 K** |
+  | + çevre arazi ışınımı (yeni) | **23 K / +8 K** | **31 K / +13 K** |
 
-  Arazi ışınımının tek katsayısı başka 80 noktada seçildi; tablodaki noktalar onu hiç görmedi. Seçili noktanın Diviner
-  ölçümü sıcaklık bölümünde de gösterilir.
+  Kalıcı gölgedeki 60 ayrı noktada yıllık ortalama hatası 52 K'den 28 K'ye iner: her duvarın katkısı, LRO'nun orada
+  ölçtüğü güneş görme oranıyla ağırlıklandırılır. Arazi ışınımının tek katsayısı başka 140 noktada seçildi; bu
+  sonuçlardaki noktalar onu hiç görmedi. Görev takvimi de aynı zemin modelini kullanır.
 - **Canlı güneş ve zaman çubuğu:** gerçek tarih için güneşin altındaki nokta hesaplanır ve gezegen o anki gibi
   aydınlatılır. Oynat / hızlandır (1 saat – 1 hafta / saniye), tarih seç, "şimdi"ye dön. Seçili noktada güneşin yüksekliği
   ve yönü, Ay kutuplarında ise o an arazi ufkunun arkasında kalıp kalmadığı gösterilir (ufuk grafiğinde nokta olarak).
@@ -268,6 +271,8 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
 | `src/solar.ts` | Güneş modeli, Mars toz iklimi, sıcaklık modeli, simülasyon, görev boyutlandırma |
 | `src/siteFinder.ts` | En iyi yeri bulma: aday seçimi, değerlendirme, sıralama |
 | `src/horizon.ts` | Kutup ufuk profili ve kapsama (görüş alanı) hesabı |
+| `src/ground.ts` | Eğimli zemine gelen güneş ve çevre arazi ışınımı (analiz ve görev takvimi ortak kullanır) |
+| `src/MobileSheet.tsx` | Telefonda alt panelin sürüklenen tutamacı |
 | `src/beam.ts` | Görüş hattı ve lazer / mikrodalga verim zinciri |
 | `src/route.ts` | Gezgin rotası kapsaması ve ek kule önerisi |
 | `src/ephemeris.ts` | Gerçek tarihte güneş altı nokta, güneş yüksekliği / yönü, Mars yerel saati |
@@ -311,9 +316,8 @@ Site `/enerji-sistemleri/` alt yolunda çalışır; bu yol [vite.config.ts](vite
   toz fırtınası yılları dahil değildir (bunun için τ elle girilebilir).
 - Isı haritası ve en iyi yeri bulma hızlı olsun diye kararlı durum sıcaklık modelini kullanır; analiz paneli ve görev
   takvimi ısıl ataletli saatlik regolit modelini kullanır. Eğim ve çevre arazi ışınımı yalnızca Ay kutuplarında
-  (arazi modeli olan yerlerde) ve analiz panelinde hesaba katılır; görev takvimi zemini yatay kabul eder. Kalıcı
-  gölgelerde hata büyüktür (yıllık ortalamada ~35 K): 240 m arazi modeli küçük ölçekli gölgeleri ve krater
-  duvarlarının kendi gölgesini çözemez, arazi ışınımı tek katsayılı bir yaklaşımdır.
+  (arazi modeli olan yerlerde) hesaba katılır. Kalıcı gölgelerde hata hâlâ büyüktür (yıllık ortalamada ~28 K, en yüksek
+  sıcaklıkta ~87 K): 240 m arazi modeli küçük ölçekli gölgeleri çözemez, arazi ışınımı tek katsayılı bir yaklaşımdır.
 - Diviner buz haritası suyun nerede kararlı kalabileceğini gösterir, ne kadar buz olduğunu değil; su oranı varsayımdır
   (LCROSS %5,6). Su çıkarma enerjisi kaba bir fırın modelidir (ısı geri kazanımı yok, %50 verim).
 - Başa baş hesabı yalnızca taşıma kütlesine bakar; kütleler kavram çalışmalarının mertebesinde kaba varsayımlardır
